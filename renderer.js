@@ -3,7 +3,7 @@ import * as THREE from "three";
 // classe do Renderizador (WebGL)
 export default class Renderer {
   constructor() {
-    this.renderer = new THREE.WebGLRenderer({ antialias: true });
+    this.renderer = new THREE.WebGLRenderer({ antialias: false });
     this.renderer.setSize(window.innerWidth, window.innerHeight);
     document.body.appendChild(this.renderer.domElement);
   }
