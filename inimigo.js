@@ -2,7 +2,7 @@ import * as THREE from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import * as SkeletonUtils from "three/addons/utils/SkeletonUtils.js";
 import Projetil from "./projetil.js";
-import { ENEMY_CONFIG } from "./config.js";
+import { MAGE_CONFIG } from "./config.js";
 
 const ESCALA_MODELO = 0.0085;
 const loaderModeloInimigo = new GLTFLoader();
@@ -32,7 +32,7 @@ export default class Inimigo {
     y,
     z,
     rotacaoY,
-    valorPontos = ENEMY_CONFIG.recompensa,
+    valorPontos = MAGE_CONFIG.recompensa,
     aoMorrer = null,
     particulas = null,
   ) {
@@ -47,22 +47,22 @@ export default class Inimigo {
     this.posY = y;
     this.posZ = z;
     this.rotacaoY = rotacaoY;
-    this.velocidade = ENEMY_CONFIG.movimento.velocidade;
-    this.distanciaMinima = ENEMY_CONFIG.movimento.distanciaMinima;
+    this.velocidade = MAGE_CONFIG.movimento.velocidade;
+    this.distanciaMinima = MAGE_CONFIG.movimento.distanciaMinima;
 
     this.damageMode = false;
     this.attackMode = false;
     this.tempoDano = 0;
 
     this.knockbackVel = new THREE.Vector3();
-    this.forcaKnockback = ENEMY_CONFIG.knockback.forca;
-    this.atritoKnockback = ENEMY_CONFIG.knockback.atrito;
+    this.forcaKnockback = MAGE_CONFIG.knockback.forca;
+    this.atritoKnockback = MAGE_CONFIG.knockback.atrito;
 
-    this.cooldownAtaque = ENEMY_CONFIG.ataque.cooldown;
+    this.cooldownAtaque = MAGE_CONFIG.ataque.cooldown;
     this.tempoDesdeUltimoAtaque =
-      Math.random() * ENEMY_CONFIG.ataque.atrasoInicialAleatorioMax;
+      Math.random() * MAGE_CONFIG.ataque.atrasoInicialAleatorioMax;
     this.tempoRecuperacaoAposDano = 0;
-    this.distanciaDisparo = ENEMY_CONFIG.ataque.distanciaDisparo;
+    this.distanciaDisparo = MAGE_CONFIG.ataque.distanciaDisparo;
 
     this.hitbox = new THREE.Box3();
     this.offsetHitbox = new THREE.Vector3(0, 0, 0);
@@ -70,8 +70,8 @@ export default class Inimigo {
 
     this.actions = {};
 
-    this.health = ENEMY_CONFIG.healthMax;
-    this.healthMax = ENEMY_CONFIG.healthMax;
+    this.health = MAGE_CONFIG.healthMax;
+    this.healthMax = MAGE_CONFIG.healthMax;
     this.removido = false;
 
     this.valorPontos = valorPontos;
@@ -161,7 +161,7 @@ export default class Inimigo {
     }
 
     if (this.actions["Damage"]) this.mudarAnimacao("Damage");
-    else this.tempoDano = ENEMY_CONFIG.ataque.duracaoDanoFallback;
+    else this.tempoDano = MAGE_CONFIG.ataque.duracaoDanoFallback;
     return true;
   }
   registrarMorte() {
@@ -176,7 +176,7 @@ export default class Inimigo {
   terminarDano() {
     this.damageMode = false;
     this.knockbackVel.set(0, 0, 0);
-    this.tempoRecuperacaoAposDano = ENEMY_CONFIG.ataque.recuperacaoAposDano;
+    this.tempoRecuperacaoAposDano = MAGE_CONFIG.ataque.recuperacaoAposDano;
     this.mudarAnimacao("Idle");
   }
   mudarAnimacao(nome, duracao = 0.1) {
@@ -323,7 +323,7 @@ export default class Inimigo {
       let diferenca = alvo - this.inimigo.rotation.y;
       diferenca = Math.atan2(Math.sin(diferenca), Math.cos(diferenca));
       this.inimigo.rotation.y +=
-        diferenca * ENEMY_CONFIG.movimento.velocidadeGiro * delta;
+        diferenca * MAGE_CONFIG.movimento.velocidadeGiro * delta;
 
       this.mudarAnimacao("Run");
     } else this.mudarAnimacao("Idle");
@@ -345,7 +345,7 @@ export default class Inimigo {
   }
   estaNaFrente(
     alvoPos,
-    anguloMaxGraus = ENEMY_CONFIG.ataque.anguloMaximoDisparo,
+    anguloMaxGraus = MAGE_CONFIG.ataque.anguloMaximoDisparo,
   ) {
     const frente = this._tmpFrente
       .set(0, 0, 1)
@@ -382,7 +382,7 @@ export default class Inimigo {
   girarParaAlvo(
     alvoPos,
     delta,
-    velocidade = ENEMY_CONFIG.movimento.velocidadeGiroAtaque,
+    velocidade = MAGE_CONFIG.movimento.velocidadeGiroAtaque,
   ) {
     const direcao = this._tmpDirecaoGiro
       .subVectors(alvoPos, this.inimigo.position)
@@ -398,7 +398,7 @@ export default class Inimigo {
     this.inimigo.quaternion.slerp(quatAlvo, Math.min(1, velocidade * delta));
   }
   dispararBolaDeFogo(alvoPos, listaProjeteis) {
-    const ATRASO_MS = ENEMY_CONFIG.ataque.atrasoProjecao;
+    const ATRASO_MS = MAGE_CONFIG.ataque.atrasoProjecao;
 
     this.attackMode = true;
     this.carregandoMagia = true;
@@ -417,7 +417,7 @@ export default class Inimigo {
       if (direcao.lengthSq() < 0.0001) return;
 
       const anguloDesvio =
-        (Math.random() - 0.5) * Math.PI * ENEMY_CONFIG.ataque.desvioMaximo;
+        (Math.random() - 0.5) * Math.PI * MAGE_CONFIG.ataque.desvioMaximo;
       direcao.applyAxisAngle(this._tmpAxisY, anguloDesvio).normalize();
 
       this.particulas?.explosao(origem, 25, 2.5, 0.5);

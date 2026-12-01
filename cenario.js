@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
+import { SCENE_CONFIG } from "./config.js";
 
 // classe do cenario, terreno + iluminação
 export default class Cenario {
@@ -49,6 +50,103 @@ export default class Cenario {
     return clone;
   }
 
+  adicionarModelosInstanciados(modelo, configuracoes) {
+    const adicionarClones = () => {
+      for (const cfg of configuracoes) {
+        this.adicionarModelo(modelo, ...cfg);
+      }
+    };
+
+    if (!SCENE_CONFIG.instancing) {
+      adicionarClones();
+      return;
+    }
+
+    modelo.updateMatrixWorld(true);
+
+    const meshes = [];
+    let compativel = true;
+
+    modelo.traverse((obj) => {
+      if (
+        !obj.visible ||
+        obj.isLOD ||
+        obj.isLight ||
+        obj.isLine ||
+        obj.isPoints ||
+        obj.isSprite
+      ) {
+        compativel = false;
+      }
+
+      if (!obj.isMesh) return;
+
+      const materiais = Array.isArray(obj.material)
+        ? obj.material
+        : [obj.material];
+
+      if (
+        obj.isSkinnedMesh ||
+        obj.isInstancedMesh ||
+        obj.morphTargetInfluences?.length ||
+        obj.matrixWorld.determinant() <= 0 ||
+        materiais.some((material) => material.transparent)
+      ) {
+        compativel = false;
+      }
+
+      meshes.push(obj);
+    });
+
+    if (!compativel || meshes.length === 0) {
+      adicionarClones();
+      return;
+    }
+
+    const inversaRaiz = modelo.matrixWorld.clone().invert();
+    const transformacao = new THREE.Object3D();
+    const matrizInstancia = new THREE.Matrix4();
+
+    for (const mesh of meshes) {
+      const matrizRelativa = new THREE.Matrix4().multiplyMatrices(
+        inversaRaiz,
+        mesh.matrixWorld,
+      );
+
+      const instancias = new THREE.InstancedMesh(
+        mesh.geometry,
+        mesh.material,
+        configuracoes.length,
+      );
+
+      instancias.castShadow = mesh.castShadow;
+      instancias.receiveShadow = mesh.receiveShadow;
+      instancias.renderOrder = mesh.renderOrder;
+      instancias.layers.mask = mesh.layers.mask;
+      instancias.frustumCulled = mesh.frustumCulled;
+
+      configuracoes.forEach(([x, y, z, escala, rotacaoY = 0], i) => {
+        transformacao.position.set(x, y, z);
+        transformacao.scale.setScalar(escala);
+        transformacao.rotation.copy(modelo.rotation);
+        transformacao.rotation.y = rotacaoY;
+        transformacao.updateMatrix();
+
+        matrizInstancia.multiplyMatrices(
+          transformacao.matrix,
+          matrizRelativa,
+        );
+
+        instancias.setMatrixAt(i, matrizInstancia);
+      });
+
+      instancias.instanceMatrix.needsUpdate = true;
+      instancias.computeBoundingSphere();
+
+      this.scene.add(instancias);
+    }
+  }
+
   criarMontanha() {
     const loader = new GLTFLoader();
 
@@ -62,13 +160,17 @@ export default class Cenario {
       this.adicionarModelo(montanha, 150, -5, 50, 350);
       this.adicionarModelo(montanha, 150, -2, -5, 350, -Math.PI);
 
+      const pedrasConfig = [];
+
       for (let i = 0; i < 50; i++) {
         const x = Math.random() * 50 - 25;
         const z = Math.random() * 50 - 25;
         const escala = 0.8 + Math.random() * 0.7;
 
-        this.adicionarModelo(montanha, x, 0, z, escala);
+        pedrasConfig.push([x, 0, z, escala]);
       }
+
+      this.adicionarModelosInstanciados(montanha, pedrasConfig);
     });
   }
 
@@ -124,9 +226,9 @@ export default class Cenario {
         [-10, 4, -5, 5],
       ];
 
-      arvoresConfig.forEach(([x, y, z, escala]) => {
-        this.adicionarModelo(arvore, x, y, z, escala);
+      this.adicionarModelosInstanciados(arvore, arvoresConfig);
 
+      arvoresConfig.forEach(([x, y, z, escala]) => {
         const raioTronco = 0.14 * escala;
         const alturaTronco = 3;
         const hitbox = new THREE.Box3(
@@ -173,13 +275,17 @@ export default class Cenario {
     loader.load("./objetos/grass.glb", (gltf) => {
       const grama = gltf.scene;
 
+      const gramasConfig = [];
+
       for (let i = 0; i < 50; i++) {
         const x = Math.random() * 50 - 25;
         const z = Math.random() * 50 - 25;
         const escala = 0.8 + Math.random() * 0.7;
 
-        this.adicionarModelo(grama, x, 0, z, escala);
+        gramasConfig.push([x, 0, z, escala]);
       }
+
+      this.adicionarModelosInstanciados(grama, gramasConfig);
     });
   }
 
