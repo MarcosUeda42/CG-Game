@@ -73,7 +73,7 @@ export const PLAYER_CONFIG = {
 
   defesa: {
     atraso: 0.1,
-    custoBloqueio: 30,
+    custoBloqueio: 20,
 
     hitbox: {
       largura: 1,
@@ -237,4 +237,8 @@ export const CAMERA_CONFIG = {
   zoomMinimo: 0.5,
   zoomMaximo: 1.3,
   sensibilidadeZoom: 0.001,
+};
+
+export const SCENE_CONFIG = {
+  instancing: true,
 };

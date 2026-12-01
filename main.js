@@ -9,7 +9,7 @@ import UI from "./ui.js";
 import Pontuacao from "./pontuacao.js";
 import HistoricoPontuacao from "./historico_pontuacao.js";
 import { StrengthPowerUp, HealthPowerUp } from "./powerup.js";
-import { MAGE_CONFIG, POWERUP_CONFIG } from "./config.js";
+import { MAGE_CONFIG, POWERUP_CONFIG, SCENE_CONFIG } from "./config.js";
 
 // Inicialização das classes e loop de animação
 // Personagem importado do MIXAMO Paladin W + Crouched Walking https://www.mixamo.com/#/
@@ -71,6 +71,15 @@ class Jogo {
     );
 
     this.tempoDebugEstado = 0;
+    this.framesDesempenho = 0;
+    this.tempoDesempenho = 0;
+    this.fpsMedio = 0;
+    this.benchmark = null;
+
+    window.iniciarBenchmark = (duracao = 30) => {
+      this.iniciarBenchmark(duracao);
+    };
+
     this.debugEstadoJogo = document.createElement("div");
     Object.assign(this.debugEstadoJogo.style, {
       position: "fixed",
@@ -170,6 +179,140 @@ class Jogo {
       }, 500);
     }, 1500);
   }
+  iniciarBenchmark(duracao = 30) {
+    if (this.gameOver) {
+      console.warn("Inicie o benchmark durante uma partida ativa.");
+      return;
+    }
+
+    if (this.pausado) {
+      console.log("Benchmark agendado. Retome o jogo para iniciar a coleta.");
+    }
+
+    if (!Number.isFinite(duracao) || duracao <= 0) {
+      console.warn("Duração inválida.");
+      return;
+    }
+
+    this.benchmark = {
+      duracao,
+      tempo: 0,
+      amostras: [],
+      instancing: SCENE_CONFIG.instancing,
+    };
+
+    console.log(
+      `Benchmark iniciado: ${duracao}s | Instancing: ${
+        SCENE_CONFIG.instancing ? "ON" : "OFF"
+      }`,
+    );
+  }
+
+  coletarBenchmark(delta) {
+    const b = this.benchmark;
+
+    if (!b || delta <= 0) return;
+
+    if (this.gameOver) {
+      console.warn("Benchmark interrompido: fim de partida.");
+      this.finalizarBenchmark();
+      return;
+    }
+
+    const info = this.renderer.renderer.info.render;
+
+    b.tempo += delta;
+
+    b.amostras.push({
+      ms: delta * 1000,
+      calls: info.calls,
+      triangulos: info.triangles,
+      inimigos: this.geradorInimigo.inimigos.length,
+    });
+
+    if (b.tempo >= b.duracao) {
+      this.finalizarBenchmark();
+    }
+  }
+
+  finalizarBenchmark() {
+    const b = this.benchmark;
+    this.benchmark = null;
+
+    if (!b || b.amostras.length === 0) return;
+
+    const n = b.amostras.length;
+    const tempos = b.amostras
+      .map((a) => a.ms)
+      .sort((a, b) => a - b);
+
+    const media = (chave) =>
+      b.amostras.reduce((soma, a) => soma + a[chave], 0) / n;
+
+    const percentil = (p) => tempos[Math.ceil(n * p) - 1];
+
+    const qtdLentos = Math.max(1, Math.ceil(n * 0.01));
+    const maisLentos = tempos.slice(-qtdLentos);
+
+    const mediaLentos =
+      maisLentos.reduce((soma, ms) => soma + ms, 0) / qtdLentos;
+
+    console.group(
+      `BENCHMARK — Instancing ${b.instancing ? "ON" : "OFF"}`,
+    );
+
+    console.table({
+      "Duração (s)": b.tempo.toFixed(2),
+      "Frames coletados": n,
+      "FPS médio": (n / b.tempo).toFixed(2),
+      "1% Low FPS": (1000 / mediaLentos).toFixed(2),
+      "Frame médio (ms)": media("ms").toFixed(2),
+      "Frame Time P95 (ms)": percentil(0.95).toFixed(2),
+      "Frame Time P99 (ms)": percentil(0.99).toFixed(2),
+      "Pior Frame Time (ms)": tempos[n - 1].toFixed(2),
+      "Frames acima de 33.3 ms": tempos.filter((ms) => ms > 33.3).length,
+      "Frames acima de 50 ms": tempos.filter((ms) => ms > 50).length,
+      "Draw Calls médios": media("calls").toFixed(2),
+      "Triângulos médios": media("triangulos").toFixed(0),
+      "Inimigos médios": media("inimigos").toFixed(2),
+    });
+
+    const grupos = new Map();
+
+    for (const a of b.amostras) {
+      if (!grupos.has(a.inimigos)) {
+        grupos.set(a.inimigos, {
+          frames: 0,
+          ms: 0,
+          calls: 0,
+          triangulos: 0,
+        });
+      }
+
+      const g = grupos.get(a.inimigos);
+      g.frames++;
+      g.ms += a.ms;
+      g.calls += a.calls;
+      g.triangulos += a.triangulos;
+    }
+
+    console.log("Desempenho por quantidade de inimigos:");
+
+    console.table(
+      Array.from(grupos.entries())
+        .sort((a, b) => a[0] - b[0])
+        .map(([inimigos, g]) => ({
+          inimigos,
+          frames: g.frames,
+          fps: ((1000 * g.frames) / g.ms).toFixed(2),
+          drawCalls: (g.calls / g.frames).toFixed(2),
+          triangulos: (g.triangulos / g.frames).toFixed(0),
+        })),
+    );
+
+    console.groupEnd();
+  }
+
   atualizarDebugEstadoJogo() {
     if (!this.debugEstadoJogo || !this.geradorInimigo) {
       return;
@@ -197,7 +340,15 @@ class Jogo {
       `Tempo do Round: ${this.formatarTempo(tempoRound)}<br>` +
       `Total Inimigos: ${limite}<br>` +
       `Qtd de Magos: ${magos}<br>` +
-      `Qtd de Orcs: ${tanks}`;
+      `Qtd de Orcs: ${tanks}<br>` +
+      `FPS: ${this.fpsMedio.toFixed(1)}<br>` +
+      `Frame médio: ${
+        this.fpsMedio > 0
+          ? (1000 / this.fpsMedio).toFixed(1)
+          : "--"
+      } ms<br>` +
+      `Draw Calls: ${this.renderer.renderer.info.render.calls}<br>` +
+      `Triângulos: ${this.renderer.renderer.info.render.triangles}`;
   }
   tentarDroparPowerUp(inimigo) {
     if (!inimigo) return;
@@ -347,10 +498,22 @@ class Jogo {
 
     if (this.pausado) {
       this.clock.getDelta();
+      if (this.benchmark && this.benchmark.amostras.length > 0) {
+        this.benchmark = null;
+        console.warn("Benchmark cancelado por pausa.");
+      }
       return;
     }
 
     const delta = this.clock.getDelta();
+    this.framesDesempenho++;
+    this.tempoDesempenho += delta;
+
+    if (this.tempoDesempenho >= 1) {
+      this.fpsMedio = this.framesDesempenho / this.tempoDesempenho;
+      this.framesDesempenho = 0;
+      this.tempoDesempenho = 0;
+    }
 
     const movimentoMouse = this.controles.consumirMovimentoMouse();
 
@@ -434,6 +597,7 @@ class Jogo {
 
     this.camera.atualizarPosicao(this.personagem.getPosition());
     this.renderer.draw(this.scene, this.camera.camera);
+    this.coletarBenchmark(delta);
     if (this.gameOver) this.atualizarSpotGameOver();
     this.ui.updatePlayerHealth();
     this.ui.updatePlayerStamina();
