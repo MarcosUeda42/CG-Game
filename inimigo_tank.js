@@ -86,6 +86,14 @@ export default class InimigoTank {
     this.damageMode = false;
     this.attackMode = false;
     this.ataqueResolvido = false;
+    this.preparacaoAtaqueAtiva = false;
+    this.preparacaoAtaqueConcluida = false;
+    this.tempoPausaAtaque = 0;
+    this.superarmaduraAtiva = false;
+    this.materiaisFuria = [];
+    this.corFuria = new THREE.Color(
+      TANK_CONFIG.ataque.telegraph.corFuria,
+    );
     this.tempoDano = 0;
     this.tempoRecuperacaoAposDano = 0;
     this.direcaoAtaque = new THREE.Vector3(0, 0, 1);
@@ -159,6 +167,7 @@ export default class InimigoTank {
         if (this.removido) return;
 
         this.inimigo = SkeletonUtils.clone(dados.scene);
+        this.prepararMateriaisFuria();
         this.inimigo.scale.setScalar(TANK_CONFIG.modelo.escala);
         this.inimigo.position.set(0, 0, 0);
         this.inimigo.rotation.set(0, 0, 0);
@@ -247,11 +256,18 @@ export default class InimigoTank {
 
   atualizar(target, delta) {
     if (!this.ativo) return;
+    const acaoAtaque = this.attackMode
+      ? this.actions[TANK_CONFIG.animacoes.attack]
+      : null;
+    const tempoAtaqueAntes = acaoAtaque ? acaoAtaque.time : null;
     if (this.mixer) this.mixer.update(delta);
     if (!this.inimigo) return;
 
     if (this.health <= 0) {
       this.spriteMaterial.visible = false;
+      this.attackMode = false;
+      this.ataqueResolvido = false;
+      this.resetarPreparacaoAtaque();
       this.esconderHitboxAtaque();
       this.mudarAnimacao(TANK_CONFIG.animacoes.death);
       this.atualizarHitbox();
@@ -282,6 +298,16 @@ export default class InimigoTank {
     }
 
     if (this.attackMode) {
+      this.atualizarPreparacaoAtaque(delta, tempoAtaqueAntes);
+
+      if (this.preparacaoAtaqueAtiva) {
+        const duracao = TANK_CONFIG.ataque.telegraph.duracaoPausa;
+
+        this.aplicarCorFuria(
+          duracao > 0 ? this.tempoPausaAtaque / duracao : 1,
+        );
+      }
+
       this.atualizarHitboxAtaque();
       this.verificarAtaque();
       this.atualizarHitbox();
@@ -398,12 +424,145 @@ export default class InimigoTank {
 
     if (this.direcaoAtaque.lengthSq() < 0.0001) return;
 
+    this.resetarPreparacaoAtaque();
     this.direcaoAtaque.normalize();
     this.anguloAtaque = Math.atan2(this.direcaoAtaque.x, this.direcaoAtaque.z);
 
     this.attackMode = true;
     this.ataqueResolvido = false;
     this.mudarAnimacao(TANK_CONFIG.animacoes.attack);
+  }
+
+  prepararMateriaisFuria() {
+    const materiaisClonados = new Map();
+
+    const clonarMaterial = (original) => {
+      if (!original?.color?.isColor) return original;
+
+      if (materiaisClonados.has(original)) {
+        return materiaisClonados.get(original);
+      }
+
+      const material = original.clone();
+
+      materiaisClonados.set(original, material);
+
+      this.materiaisFuria.push({
+        material,
+        corOriginal: material.color.clone(),
+        emissivaOriginal: material.emissive?.clone() ?? null,
+      });
+
+      return material;
+    };
+
+    this.inimigo.traverse((objeto) => {
+      if (!objeto.isMesh || !objeto.material) return;
+
+      objeto.material = Array.isArray(objeto.material)
+        ? objeto.material.map(clonarMaterial)
+        : clonarMaterial(objeto.material);
+    });
+  }
+
+  aplicarCorFuria(progresso) {
+    const cfg = TANK_CONFIG.ataque.telegraph;
+    const fator = THREE.MathUtils.clamp(progresso, 0, 1);
+
+    for (const dados of this.materiaisFuria) {
+      const { material, corOriginal, emissivaOriginal } = dados;
+
+      material.color
+        .copy(corOriginal)
+        .lerp(
+          this.corFuria,
+          THREE.MathUtils.clamp(
+            fator * cfg.intensidadeFuria,
+            0,
+            1,
+          ),
+        );
+
+      if (emissivaOriginal) {
+        material.emissive
+          .copy(emissivaOriginal)
+          .lerp(
+            this.corFuria,
+            THREE.MathUtils.clamp(
+              fator * cfg.intensidadeEmissiva,
+              0,
+              1,
+            ),
+          );
+      }
+    }
+  }
+
+  atualizarPreparacaoAtaque(delta, tempoAtaqueAntes) {
+    const configPreparacao = TANK_CONFIG.ataque.telegraph;
+    const acaoAtaque = this.actions[TANK_CONFIG.animacoes.attack];
+    if (!acaoAtaque || !configPreparacao.ativo) return;
+
+    if (this.preparacaoAtaqueAtiva) {
+      const tempoRestante =
+        configPreparacao.duracaoPausa - this.tempoPausaAtaque;
+      if (delta >= tempoRestante) {
+        this.encerrarPreparacaoAtaque(
+          acaoAtaque,
+          delta - tempoRestante,
+        );
+      } else {
+        this.tempoPausaAtaque += delta;
+      }
+      return;
+    }
+
+    if (
+      this.preparacaoAtaqueConcluida ||
+      tempoAtaqueAntes === null ||
+      acaoAtaque.time < configPreparacao.framePausa
+    ) {
+      return;
+    }
+
+    const excedente = acaoAtaque.time - configPreparacao.framePausa;
+    acaoAtaque.time = configPreparacao.framePausa;
+    acaoAtaque.paused = true;
+    this.preparacaoAtaqueAtiva = true;
+    this.superarmaduraAtiva = configPreparacao.superarmadura;
+    this.tempoPausaAtaque = excedente;
+
+    if (this.tempoPausaAtaque >= configPreparacao.duracaoPausa) {
+      this.encerrarPreparacaoAtaque(
+        acaoAtaque,
+        this.tempoPausaAtaque - configPreparacao.duracaoPausa,
+      );
+    } else if (this.mixer) {
+      this.mixer.update(0);
+    }
+  }
+
+  encerrarPreparacaoAtaque(acaoAtaque, tempoExcedente = 0) {
+    acaoAtaque.paused = false;
+    acaoAtaque.time += tempoExcedente;
+    this.preparacaoAtaqueAtiva = false;
+    this.preparacaoAtaqueConcluida = true;
+    this.tempoPausaAtaque = 0;
+    this.superarmaduraAtiva = false;
+    this.aplicarCorFuria(0);
+
+    if (this.mixer) this.mixer.update(0);
+  }
+
+  resetarPreparacaoAtaque() {
+    const acaoAtaque = this.actions[TANK_CONFIG.animacoes.attack];
+    if (acaoAtaque) acaoAtaque.paused = false;
+
+    this.preparacaoAtaqueAtiva = false;
+    this.preparacaoAtaqueConcluida = false;
+    this.tempoPausaAtaque = 0;
+    this.superarmaduraAtiva = false;
+    this.aplicarCorFuria(0);
   }
 
   atualizarHitboxAtaque() {
@@ -479,6 +638,7 @@ export default class InimigoTank {
     this.ataqueResolvido = false;
     this.tempoDesdeUltimoAtaque = 0;
     this.esconderHitboxAtaque();
+    this.resetarPreparacaoAtaque();
     this.mudarAnimacao(TANK_CONFIG.animacoes.idle);
   }
 
@@ -490,16 +650,23 @@ export default class InimigoTank {
     this.health = Math.max(0, this.health - valor);
     this.desenharBarra();
 
-    this.attackMode = false;
-    this.ataqueResolvido = false;
-    this.esconderHitboxAtaque();
-
     if (this.health <= 0) {
+      this.attackMode = false;
+      this.ataqueResolvido = false;
+      this.resetarPreparacaoAtaque();
+      this.esconderHitboxAtaque();
       this.damageMode = false;
       this.registrarMorte();
       this.mudarAnimacao(TANK_CONFIG.animacoes.death);
       return true;
     }
+
+    if (this.superarmaduraAtiva) return true;
+
+    this.attackMode = false;
+    this.ataqueResolvido = false;
+    this.resetarPreparacaoAtaque();
+    this.esconderHitboxAtaque();
 
     this.damageMode = true;
 
@@ -588,6 +755,7 @@ export default class InimigoTank {
     this.anguloAtaque = 0;
     this.morteContabilizada = false;
 
+    this.resetarPreparacaoAtaque();
     this.hitbox.makeEmpty();
     this.hitboxAtaque.makeEmpty();
 
@@ -626,6 +794,7 @@ export default class InimigoTank {
     this.ativo = false;
     this.attackMode = false;
     this.damageMode = false;
+    this.resetarPreparacaoAtaque();
     this.knockbackVel.set(0, 0, 0);
 
     this.hitbox.makeEmpty();
@@ -651,6 +820,7 @@ export default class InimigoTank {
     this.ativo = false;
     this.attackMode = false;
     this.damageMode = false;
+    this.resetarPreparacaoAtaque();
     this.esconderHitboxAtaque();
 
     if (this.mixer && this.inimigo) {
@@ -669,6 +839,12 @@ export default class InimigoTank {
       this.scene.remove(this.healthSprite);
     }
     this.hitbox.makeEmpty();
+
+    for (const { material } of this.materiaisFuria) {
+      material.dispose();
+    }
+
+    this.materiaisFuria.length = 0;
 
     this.texture.dispose();
     this.spriteMaterial.dispose();

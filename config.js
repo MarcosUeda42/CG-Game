@@ -66,14 +66,14 @@ export const PLAYER_CONFIG = {
   stamina: {
     maxima: 100,
     gastoCorrida: 15,
-    regeneracao: 20,
-    atrasoRegeneracao: 1,
+    regeneracao: 25,
+    atrasoRegeneracao: 1.2,
     recuperacaoMinima: 25,
   },
 
   defesa: {
     atraso: 0.1,
-    custoBloqueio: 25,
+    custoBloqueio: 30,
 
     hitbox: {
       largura: 1,
@@ -119,9 +119,9 @@ export const MAGE_CONFIG = {
   recompensa: 100,
 
   projetil: {
-    velocidade: 8,
+    velocidade: 7.5,
     tempoVida: 4,
-    dano: 10,
+    dano: 15,
     raio: 0.2,
     hitbox: 0.4,
   },
@@ -142,9 +142,9 @@ export const TANK_CONFIG = {
   },
 
   ataque: {
-    dano: 20,
+    dano: 10,
     cooldown: 1.2,
-    recuperacaoAposDano: 0.2,
+    recuperacaoAposDano: 0.3,
     margemInicioAtaque: 0.05,
     anguloMaximoParaAtacar: 40,
     duracaoDanoFallback: 0.6,
@@ -158,6 +158,16 @@ export const TANK_CONFIG = {
       profundidade: 2.0,
       distancia: 1.25,
       alturaCentro: 1.0,
+    },
+
+    telegraph: {
+      ativo: true,
+      framePausa: 0.32,
+      duracaoPausa: 0.7,
+      superarmadura: true,
+      corFuria: 0xff3030,
+      intensidadeFuria: 0.85,
+      intensidadeEmissiva: 0.25,
     },
   },
 
