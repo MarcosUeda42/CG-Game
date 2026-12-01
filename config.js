@@ -90,7 +90,7 @@ export const PLAYER_CONFIG = {
   },
 };
 
-export const ENEMY_CONFIG = {
+export const MAGE_CONFIG = {
   healthMax: 100,
 
   movimento: {
@@ -117,6 +117,14 @@ export const ENEMY_CONFIG = {
   },
 
   recompensa: 100,
+
+  projetil: {
+    velocidade: 8,
+    tempoVida: 4,
+    dano: 10,
+    raio: 0.2,
+    hitbox: 0.4,
+  },
 };
 
 export const TANK_CONFIG = {
@@ -197,14 +205,6 @@ export const SPAWN_CONFIG = {
     intervaloInicial: 10,
     limiteSimultaneo: 4,
   },
-};
-
-export const PROJECTILE_CONFIG = {
-  velocidade: 8,
-  tempoVida: 4,
-  dano: 10,
-  raio: 0.2,
-  hitbox: 0.4,
 };
 
 export const POWERUP_CONFIG = {

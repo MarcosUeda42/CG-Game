@@ -1,7 +1,7 @@
 import Inimigo from "./inimigo.js";
 import InimigoTank from "./inimigo_tank.js";
 import Particulas from "./particulas.js";
-import { ENEMY_CONFIG, TANK_CONFIG, SPAWN_CONFIG } from "./config.js";
+import { MAGE_CONFIG, TANK_CONFIG, SPAWN_CONFIG } from "./config.js";
 
 export default class GeradorInimigo {
   constructor(
@@ -203,7 +203,7 @@ export default class GeradorInimigo {
       0.85,
       posicao.z,
       0,
-      ENEMY_CONFIG.recompensa,
+      MAGE_CONFIG.recompensa,
       this.aoInimigoMorrer,
       this.particulas,
     );

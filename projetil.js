@@ -1,9 +1,9 @@
 // projetil.js
 import * as THREE from "three";
-import { PROJECTILE_CONFIG } from "./config.js";
+import { MAGE_CONFIG } from "./config.js";
 
 const GEOMETRIA_PROJETIL = new THREE.SphereGeometry(
-  PROJECTILE_CONFIG.raio,
+  MAGE_CONFIG.projetil.raio,
   8,
   8,
 );
@@ -17,8 +17,8 @@ export default class Projetil {
     scene,
     posOrigem,
     dirDisparo,
-    velocidade = PROJECTILE_CONFIG.velocidade,
-    alcanceMaxTempo = PROJECTILE_CONFIG.tempoVida,
+    velocidade = MAGE_CONFIG.projetil.velocidade,
+    alcanceMaxTempo = MAGE_CONFIG.projetil.tempoVida,
   ) {
     this.scene = scene;
     this.velocidade = velocidade;
@@ -34,9 +34,9 @@ export default class Projetil {
 
     this.hitbox = new THREE.Box3();
     this.tamanhoHitbox = new THREE.Vector3(
-      PROJECTILE_CONFIG.hitbox,
-      PROJECTILE_CONFIG.hitbox,
-      PROJECTILE_CONFIG.hitbox,
+      MAGE_CONFIG.projetil.hitbox,
+      MAGE_CONFIG.projetil.hitbox,
+      MAGE_CONFIG.projetil.hitbox,
     );
     this._tmpMetadeHitbox = new THREE.Vector3();
     this.atualizarHitbox();

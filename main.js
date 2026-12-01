@@ -9,7 +9,7 @@ import UI from "./ui.js";
 import Pontuacao from "./pontuacao.js";
 import HistoricoPontuacao from "./historico_pontuacao.js";
 import { StrengthPowerUp, HealthPowerUp } from "./powerup.js";
-import { POWERUP_CONFIG, PROJECTILE_CONFIG } from "./config.js";
+import { MAGE_CONFIG, POWERUP_CONFIG } from "./config.js";
 
 // Inicialização das classes e loop de animação
 // Personagem importado do MIXAMO Paladin W + Crouched Walking https://www.mixamo.com/#/
@@ -424,7 +424,7 @@ class Jogo {
       }
 
       if (p.hitbox.intersectsBox(this.personagem.hitbox)) {
-        this.personagem.dano(PROJECTILE_CONFIG.dano, p);
+        this.personagem.dano(MAGE_CONFIG.projetil.dano, p);
         p.destruir();
         this.projeteis.splice(i, 1);
         continue;

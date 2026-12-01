@@ -130,6 +130,7 @@ export default class Personagem {
 
       this.pivot.position.set(1, 0, 1);
       this.pivot.add(this.personagem);
+      this.atualizarHitbox();
 
       this.quadril = this.personagem.getObjectByName("mixamorigHips");
       this.quadrilRepouso = this.quadril.position.clone();
