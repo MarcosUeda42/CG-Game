@@ -246,6 +246,7 @@ class Jogo {
     this.debugEstadoJogo?.remove();
     this.avisoRound?.remove();
 
+    this.cenario.descartarCeuNoturno();
     this.scene.clear();
 
     const renderer = this.renderer.renderer;

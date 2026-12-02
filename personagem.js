@@ -49,6 +49,8 @@ export default class Personagem {
     this.defendendo = false;
     this.defesaAtiva = false;
     this.tempoDefesa = 0;
+    this.anguloInicialDefesa = 0;
+    this.diferencaAngularDefesa = 0;
     this.aoBloquear = null;
     this.hitboxDefesa = new OBB(
       new THREE.Vector3(),
@@ -360,7 +362,9 @@ export default class Personagem {
       else this.resetarAtaque();
     }
   }
-  atualizarDefesa(delta) {
+  atualizarDefesa(delta, camera) {
+    const estavaDefendendo = this.defendendo;
+
     this.defendendo = this.controles.getRightMouseState();
 
     if (!this.defendendo) {
@@ -369,8 +373,51 @@ export default class Personagem {
       return;
     }
 
-    this.tempoDefesa += delta;
-    this.defesaAtiva = this.tempoDefesa >= PLAYER_CONFIG.defesa.atraso;
+    if (!estavaDefendendo) {
+      this.tempoDefesa = 0;
+
+      this.anguloInicialDefesa = this.pivot.rotation.y;
+
+      const anguloCamera = camera.angulo + Math.PI;
+
+      const diferenca =
+        anguloCamera - this.anguloInicialDefesa;
+
+      // Seleciona o menor caminho angular.
+      this.diferencaAngularDefesa = Math.atan2(
+        Math.sin(diferenca),
+        Math.cos(diferenca),
+      );
+    } else {
+      this.tempoDefesa += delta;
+    }
+
+    const duracao = PLAYER_CONFIG.defesa.atraso;
+
+    const progresso = duracao > 0
+      ? THREE.MathUtils.clamp(
+          this.tempoDefesa / duracao,
+          0,
+          1,
+        )
+      : 1;
+
+    // Smoothstep: aceleração e desaceleração suaves.
+    const fator =
+      progresso * progresso * (3 - 2 * progresso);
+
+    const angulo =
+      this.anguloInicialDefesa +
+      this.diferencaAngularDefesa * fator;
+
+    if (this.pivot.rotation.y !== angulo) {
+      this.pivot.rotation.y = angulo;
+      this.pivot.updateMatrixWorld(true);
+    }
+
+    // Ativa o bloqueio somente após concluir a preparação.
+    this.defesaAtiva = progresso >= 1;
+
     this.atualizarHitboxDefesa();
   }
   atualizarHitboxDefesa() {
@@ -752,7 +799,7 @@ export default class Personagem {
       return;
     }
 
-    this.atualizarDefesa(delta);
+    this.atualizarDefesa(delta, camera);
 
     if (this.defendendo) {
       if (this.passoMelee !== -1) {

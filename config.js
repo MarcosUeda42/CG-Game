@@ -80,7 +80,7 @@ export const PLAYER_CONFIG = {
   },
 
   defesa: {
-    atraso: 0.1,
+    atraso: 0.15,
     custoBloqueio: 20,
 
     hitbox: {
@@ -259,6 +259,18 @@ export const DEBUG_CONFIG = {
 export const SCENE_CONFIG = {
   instancing: true,
   warmup: true,
+
+  ceuNoturno: {
+    ativo: true,
+    textura: "./texturas/night_2k.png",
+    intensidade: 0.2,
+  },
+
+  iluminacao: {
+    ambiente: 0.12,
+    lua: 1.25,
+    tocha: 40,
+  },
 
   benchmark: {
     automatico: true,

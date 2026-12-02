@@ -153,8 +153,21 @@ export default class Inimigo {
     this.carregandoMagia = false;
     this.attackMode = false;
 
-    if (this.actions["Damage"]) this.mudarAnimacao("Damage");
-    else this.tempoDano = MAGE_CONFIG.ataque.duracaoDanoFallback;
+    const acaoDano = this.actions["Damage"];
+
+    if (acaoDano) {
+      const duracao = acaoDano.getClip().duration;
+
+      this.tempoDano = Number.isFinite(duracao) && duracao > 0
+        ? duracao + 0.2
+        : MAGE_CONFIG.ataque.duracaoDanoFallback;
+
+      this.mudarAnimacao("Damage");
+    } else {
+      this.tempoDano =
+        MAGE_CONFIG.ataque.duracaoDanoFallback;
+    }
+
     return true;
   }
   registrarMorte() {
@@ -167,8 +180,14 @@ export default class Inimigo {
     }
   }
   terminarDano() {
+    if (!this.damageMode || this.health <= 0 || this.removido) {
+      return;
+    }
+
     this.damageMode = false;
-    this.tempoRecuperacaoAposDano = MAGE_CONFIG.ataque.recuperacaoAposDano;
+    this.tempoDano = 0;
+    this.tempoRecuperacaoAposDano =
+      MAGE_CONFIG.ataque.recuperacaoAposDano;
     this.mudarAnimacao("Idle");
   }
   mudarAnimacao(nome, duracao = 0.1) {
@@ -181,8 +200,17 @@ export default class Inimigo {
     nextAction.setEffectiveWeight(1);
     nextAction.play();
 
-    if (this.currentAction)
-      this.currentAction.crossFadeTo(nextAction, duracao, true);
+    if (this.currentAction) {
+      const envolveDano =
+        nome === "Damage" ||
+        this.currentAction === this.actions["Damage"];
+
+      this.currentAction.crossFadeTo(
+        nextAction,
+        duracao,
+        !envolveDano,
+      );
+    }
     this.currentAction = nextAction;
   }
   carregar() {
@@ -233,10 +261,28 @@ export default class Inimigo {
 
         // quando a animação de dano termina, sai do damageMode
         this.mixer.addEventListener("finished", (e) => {
-          if (e.action === this.actions["Damage"]) this.terminarDano();
-          else if (e.action === this.actions["Death"]) this.remover();
-          else if (e.action === this.actions["MagicAttack"])
-            this.terminarDisparo();
+          if (this.removido) return;
+
+          if (e.action === this.actions["Damage"]) {
+            if (
+              this.damageMode &&
+              this.health > 0 &&
+              this.currentAction === e.action
+            ) {
+              this.terminarDano();
+            }
+          } else if (e.action === this.actions["Death"]) {
+            this.remover();
+          } else if (e.action === this.actions["MagicAttack"]) {
+            if (
+              this.attackMode &&
+              !this.damageMode &&
+              this.health > 0 &&
+              this.currentAction === e.action
+            ) {
+              this.terminarDisparo();
+            }
+          }
         });
 
         if (this.actions["Idle"]) {
@@ -301,9 +347,23 @@ export default class Inimigo {
     if (!this.inimigo || !target) return;
 
     if (this.damageMode) {
-      if (!this.actions["Damage"]) {
-        this.tempoDano -= delta;
-        if (this.tempoDano <= 0) this.terminarDano();
+      this.tempoDano -= delta;
+
+      if (this.tempoDano <= 0) {
+        if (this.actions["Damage"]) {
+          console.warn(
+            "Mago: recuperação de dano por timeout.",
+            {
+              animacaoAtual: this.currentAction?.getClip().name,
+              tempoAnimacao: this.actions["Damage"].time,
+              pausada: this.actions["Damage"].paused,
+              habilitada: this.actions["Damage"].enabled,
+              vida: this.health,
+            },
+          );
+        }
+
+        this.terminarDano();
       }
 
       this.atualizarHitbox();

@@ -10,6 +10,7 @@ export default class Cenario {
   constructor(scene) {
     this.scene = scene;
     this.hitboxesParedes = [];
+    this.texturaCeu = null;
   }
 
   async criarTerreno() {
@@ -34,11 +35,46 @@ export default class Cenario {
     this.scene.add(terreno);
   }
 
+  async criarCeuNoturno() {
+    const cfg = SCENE_CONFIG.ceuNoturno;
+
+    if (!cfg.ativo || this.texturaCeu) return;
+
+    try {
+      this.texturaCeu = await new THREE.TextureLoader()
+        .loadAsync(cfg.textura);
+
+      this.texturaCeu.mapping =
+        THREE.EquirectangularReflectionMapping;
+
+      this.texturaCeu.colorSpace =
+        THREE.SRGBColorSpace;
+
+      this.scene.background = this.texturaCeu;
+      this.scene.backgroundIntensity = cfg.intensidade;
+    } catch (erro) {
+      console.warn(
+        "Falha ao carregar o céu noturno:",
+        erro,
+      );
+    }
+  }
+
   criarIluminacao() {
-    const luzAmbiente = new THREE.AmbientLight(0xffffff, 0.05);
+    const cfg = SCENE_CONFIG.iluminacao;
+
+    const luzAmbiente = new THREE.AmbientLight(
+      0xffffff,
+      cfg.ambiente,
+    );
+
     this.scene.add(luzAmbiente);
 
-    const lua = new THREE.DirectionalLight(0x9bbcff, 1);
+    const lua = new THREE.DirectionalLight(
+      0x9bbcff,
+      cfg.lua,
+    );
+
     lua.position.set(150, 100, 100);
     this.scene.add(lua);
   }
@@ -255,7 +291,10 @@ export default class Cenario {
   adicionarTocha(tocha, x, y, z) {
     this.adicionarModelo(tocha, x, y, z, 0.75);
 
-    const luzTocha = new THREE.PointLight(0xff6600, 30);
+    const luzTocha = new THREE.PointLight(
+      0xff6600,
+      SCENE_CONFIG.iluminacao.tocha,
+    );
     luzTocha.position.set(x, y + 2.5, z);
 
     this.scene.add(luzTocha);
@@ -402,10 +441,22 @@ export default class Cenario {
     });
   }
 
+  descartarCeuNoturno() {
+    if (!this.texturaCeu) return;
+
+    if (this.scene.background === this.texturaCeu) {
+      this.scene.background = null;
+    }
+
+    this.texturaCeu.dispose();
+    this.texturaCeu = null;
+  }
+
   async renderizar() {
     this.criarIluminacao();
 
     await Promise.all([
+      this.criarCeuNoturno(),
       this.criarTerreno(),
       this.criarMontanha(),
       this.criarArvores(),
