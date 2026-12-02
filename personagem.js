@@ -32,9 +32,6 @@ export default class Personagem {
     this.damageMode = false;
     this.morto = false;
     this.tempoDano = 0;
-    this.knockbackVel = new THREE.Vector3();
-    this.forcaKnockback = PLAYER_CONFIG.knockback.forca;
-    this.atritoKnockback = PLAYER_CONFIG.knockback.atrito;
     this.aoMudarVida = null;
     this.multiplicadorDano = 1;
     this.buffsForca = [];
@@ -111,7 +108,6 @@ export default class Personagem {
     this._tmpMetadeHitbox = new THREE.Vector3();
     this._tmpCentroAtaque = new THREE.Vector3();
     this._tmpTamanhoAtaque = new THREE.Vector3();
-    this._tmpPosicaoDanoAnterior = new THREE.Vector3();
 
     this.correndo = false;
     this.fatorCorrida = 1;
@@ -197,7 +193,7 @@ export default class Personagem {
       });
     });
   }
-  dano(valor, origem = null) {
+  dano(valor) {
     if (this.morto || this.damageMode || !this.personagem) return false;
 
     this.defendendo = false;
@@ -216,15 +212,6 @@ export default class Personagem {
     }
 
     this.damageMode = true;
-
-    this.knockbackVel.set(0, 0, 0);
-    if (origem) {
-      this.knockbackVel.subVectors(this.pivot.position, origem).setY(0);
-
-      if (this.knockbackVel.lengthSq() > 0.0001)
-        this.knockbackVel.normalize().multiplyScalar(this.forcaKnockback);
-      else this.knockbackVel.set(0, 0, 0);
-    }
 
     if (this.actions["Damage"])
       this.mudarAnimacao(
@@ -300,7 +287,6 @@ export default class Personagem {
     this.multiplicadorDano = 1;
     this.morto = true;
     this.damageMode = false;
-    this.knockbackVel.set(0, 0, 0);
     this.esconderHitboxDefesa();
     this.defendendo = false;
 
@@ -309,26 +295,10 @@ export default class Personagem {
   }
   terminarDano() {
     this.damageMode = false;
-    this.knockbackVel.set(0, 0, 0);
     this.mudarAnimacao("Idle");
   }
   atualizarDano(delta) {
-    const anterior = this._tmpPosicaoDanoAnterior.copy(this.pivot.position);
-
-    this.pivot.position.addScaledVector(this.knockbackVel, delta);
-    this.knockbackVel.multiplyScalar(Math.exp(-this.atritoKnockback * delta));
-
-    // não deixa o empurrão atravessar as paredes
     this.atualizarHitbox();
-    for (const parede of this.cenario.hitboxesParedes) {
-      if (this.hitbox.intersectsBox(parede)) {
-        this.pivot.position.copy(anterior);
-        this.pivot.updateMatrixWorld(true);
-        this.knockbackVel.set(0, 0, 0);
-        this.atualizarHitbox();
-        break;
-      }
-    }
 
     if (!this.actions["Damage"]) {
       this.tempoDano -= delta;
@@ -847,9 +817,7 @@ export default class Personagem {
       if (inimigo.isDead() || this.alvosAtingidos.has(inimigo)) continue;
       if (!this.hitboxAtaque.intersectsBox(inimigo.hitbox)) continue;
 
-      if (
-        inimigo.dano(passo.dano * this.multiplicadorDano, this.pivot.position)
-      )
+      if (inimigo.dano(passo.dano * this.multiplicadorDano))
         this.alvosAtingidos.add(inimigo);
     }
   }

@@ -55,10 +55,6 @@ export default class Inimigo {
     this.attackMode = false;
     this.tempoDano = 0;
 
-    this.knockbackVel = new THREE.Vector3();
-    this.forcaKnockback = MAGE_CONFIG.knockback.forca;
-    this.atritoKnockback = MAGE_CONFIG.knockback.atrito;
-
     this.cooldownAtaque = MAGE_CONFIG.ataque.cooldown;
     this.tempoDesdeUltimoAtaque =
       Math.random() * MAGE_CONFIG.ataque.atrasoInicialAleatorioMax;
@@ -138,7 +134,7 @@ export default class Inimigo {
 
     this.texture.needsUpdate = true; // envia o novo desenho para a GPU
   }
-  dano(valor, origem = null) {
+  dano(valor) {
     if (this.health <= 0 || this.damageMode) return false;
 
     this.health = Math.max(0, this.health - valor);
@@ -152,14 +148,6 @@ export default class Inimigo {
     this.damageMode = true;
     this.carregandoMagia = false;
     this.attackMode = false;
-
-    if (origem && this.inimigo) {
-      this.knockbackVel.subVectors(this.inimigo.position, origem).setY(0);
-
-      if (this.knockbackVel.lengthSq() > 0.0001)
-        this.knockbackVel.normalize().multiplyScalar(this.forcaKnockback);
-      else this.knockbackVel.set(0, 0, 0);
-    }
 
     if (this.actions["Damage"]) this.mudarAnimacao("Damage");
     else this.tempoDano = MAGE_CONFIG.ataque.duracaoDanoFallback;
@@ -176,7 +164,6 @@ export default class Inimigo {
   }
   terminarDano() {
     this.damageMode = false;
-    this.knockbackVel.set(0, 0, 0);
     this.tempoRecuperacaoAposDano = MAGE_CONFIG.ataque.recuperacaoAposDano;
     this.mudarAnimacao("Idle");
   }
@@ -313,8 +300,6 @@ export default class Inimigo {
         this.tempoDano -= delta;
         if (this.tempoDano <= 0) this.terminarDano();
       }
-      this.inimigo.position.addScaledVector(this.knockbackVel, delta);
-      this.knockbackVel.multiplyScalar(Math.exp(-this.atritoKnockback * delta));
 
       this.atualizarHitbox();
       return;

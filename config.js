@@ -86,10 +86,6 @@ export const PLAYER_CONFIG = {
     },
   },
 
-  knockback: {
-    forca: 5,
-    atrito: 8,
-  },
 };
 
 export const MAGE_CONFIG = {
@@ -111,11 +107,6 @@ export const MAGE_CONFIG = {
     duracaoDanoFallback: 0.6,
     atrasoProjecao: 300,
     desvioMaximo: 0.1,
-  },
-
-  knockback: {
-    forca: 6,
-    atrito: 8,
   },
 
   recompensa: 100,
@@ -178,11 +169,6 @@ export const TANK_CONFIG = {
     altura: 2.1,
     profundidade: 1.2,
     alturaCentro: 1.05,
-  },
-
-  knockback: {
-    forca: 2.5,
-    atrito: 8,
   },
 
   recompensa: 200,

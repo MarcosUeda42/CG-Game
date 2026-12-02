@@ -98,7 +98,7 @@ class Jogo {
 
         this.tentarDroparPowerUp(inimigo);
       },
-      (hitboxAtaque, origem, dano) => {
+      (hitboxAtaque, dano) => {
         if (this.personagem.bloquear(hitboxAtaque)) {
           return true;
         }
@@ -107,7 +107,7 @@ class Jogo {
           return false;
         }
 
-        this.personagem.dano(dano, origem);
+        this.personagem.dano(dano);
 
         return true;
       },
@@ -1082,7 +1082,7 @@ class Jogo {
       }
 
       if (p.hitbox.intersectsBox(this.personagem.hitbox)) {
-        this.personagem.dano(MAGE_CONFIG.projetil.dano, p);
+        this.personagem.dano(MAGE_CONFIG.projetil.dano);
         p.destruir();
         this.projeteis.splice(i, 1);
         continue;
