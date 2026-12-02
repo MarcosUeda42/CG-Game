@@ -1,4 +1,6 @@
 import * as THREE from "three";
+import * as SkeletonUtils from "three/addons/utils/SkeletonUtils.js";
+import Inimigo from "./inimigo.js";
 import Cenario from "./cenario.js";
 import Personagem from "./personagem.js";
 import Camera from "./camera.js";
@@ -589,6 +591,113 @@ class Jogo {
     this.gameOverEl.style.setProperty("--x", `${x}%`);
     this.gameOverEl.style.setProperty("--y", `${y}%`);
   }
+  async prepararGPU() {
+    const inicio = performance.now();
+    const renderer = this.renderer.renderer;
+
+    let magoTemporario = null;
+
+    const estadosVisibilidade = new Map();
+    const estadosFrustum = new Map();
+
+    const tornarVisivel = (objeto) => {
+      if (!objeto) return;
+
+      if (!estadosVisibilidade.has(objeto)) {
+        estadosVisibilidade.set(objeto, objeto.visible);
+      }
+
+      objeto.visible = true;
+    };
+
+    const desativarFrustum = (raiz) => {
+      if (!raiz) return;
+
+      raiz.traverse((objeto) => {
+        if (!objeto.isMesh && !objeto.isSprite) return;
+
+        if (!estadosFrustum.has(objeto)) {
+          estadosFrustum.set(objeto, objeto.frustumCulled);
+        }
+
+        objeto.frustumCulled = false;
+      });
+    };
+
+    try {
+      // Reutiliza o modelo do Mago já armazenado no cache.
+      const gltf = await Inimigo.preload("./inimigo/model.glb");
+
+      magoTemporario = SkeletonUtils.clone(gltf.scene);
+      magoTemporario.scale.setScalar(0.0085);
+
+      magoTemporario.position.copy(
+        this.personagem.getPosition(),
+      );
+
+      magoTemporario.position.x += 3;
+
+      this.scene.add(magoTemporario);
+      desativarFrustum(magoTemporario);
+
+      // Torna os modelos do pool temporariamente renderizáveis,
+      // sem ativar os Orcs na lógica de gameplay.
+      for (const tank of this.geradorInimigo.poolTanks) {
+        tornarVisivel(tank.pivot);
+        tornarVisivel(tank.healthSprite);
+
+        desativarFrustum(tank.pivot);
+        desativarFrustum(tank.healthSprite);
+      }
+
+      this.scene.updateMatrixWorld(true);
+
+      // Compilação antecipada dos shaders.
+      await renderer.compileAsync(
+        this.scene,
+        this.camera.camera,
+      );
+
+      // Inicializa recursos utilizados na renderização real.
+      renderer.render(
+        this.scene,
+        this.camera.camera,
+      );
+    } finally {
+      // Restaura todos os estados originais.
+      for (const [objeto, estado] of estadosVisibilidade) {
+        objeto.visible = estado;
+      }
+
+      for (const [objeto, estado] of estadosFrustum) {
+        objeto.frustumCulled = estado;
+      }
+
+      if (magoTemporario) {
+        this.scene.remove(magoTemporario);
+
+        const esqueletos = new Set();
+
+        magoTemporario.traverse((objeto) => {
+          if (objeto.isSkinnedMesh && objeto.skeleton) {
+            esqueletos.add(objeto.skeleton);
+          }
+        });
+
+        // Libera somente os esqueletos da cópia temporária.
+        for (const esqueleto of esqueletos) {
+          esqueleto.dispose();
+        }
+      }
+
+      this.scene.updateMatrixWorld(true);
+    }
+
+    console.log(
+      "Warm-up GPU:",
+      ((performance.now() - inicio) / 1000).toFixed(2) + "s",
+    );
+  }
   async iniciar() {
     const status =
       document.getElementById("loading-status");
@@ -621,6 +730,23 @@ class Jogo {
     this.camera.atualizarPosicao(
       this.personagem.getPosition(),
     );
+
+    if (SCENE_CONFIG.warmup) {
+      status.textContent =
+        "Preparando recursos gráficos...";
+
+      await new Promise((resolve) => {
+        requestAnimationFrame(() => {
+          requestAnimationFrame(resolve);
+        });
+      });
+
+      try {
+        await this.prepararGPU();
+      } catch (erro) {
+        console.warn("Falha no warm-up da GPU:", erro);
+      }
+    }
 
     this.renderer.draw(
       this.scene,

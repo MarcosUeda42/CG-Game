@@ -247,6 +247,7 @@ export const CAMERA_CONFIG = {
 
 export const SCENE_CONFIG = {
   instancing: true,
+  warmup: true,
 
   benchmark: {
     automatico: true,
