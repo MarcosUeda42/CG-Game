@@ -48,6 +48,7 @@ https://marcosueda42.github.io/CG-Game/
 - `Scroll` — zoom;
 - `Q` / `E` — rotacionar a câmera;
 - `C` — alternar entre os modos de câmera;
+- `T` — modo debug;
 - `Esc` — pausar o jogo.
 
 ## Objetivo
@@ -199,9 +200,6 @@ Depois, abra a pasta utilizando um servidor local, como a extensão **Live Serve
 Entre as possíveis evoluções do projeto estão:
 
 - sistema de experiência, níveis e upgrades do personagem;
-- novo power-up move speed;
-- refinamentos no combate;
-- adicionar ajuste de sensibilidade de câmera;
 - aprimoramento do cenário e colisões;
 - melhorias no histórico de partidas;
 - efeitos visuais e sonoros;
