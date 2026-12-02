@@ -1,7 +1,11 @@
 import * as THREE from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { OBB } from "three/addons/math/OBB.js";
-import { PLAYER_CONFIG, POWERUP_CONFIG } from "./config.js";
+import {
+  PLAYER_CONFIG,
+  POWERUP_CONFIG,
+  DEBUG_CONFIG,
+} from "./config.js";
 
 export default class Personagem {
   constructor(
@@ -137,9 +141,11 @@ export default class Personagem {
       this._wR = new THREE.Vector3();
 
       const helper = new THREE.AxesHelper(2);
+      helper.layers.set(DEBUG_CONFIG.camada);
       this.pivot.add(helper);
 
       this.hitboxHelper = new THREE.Box3Helper(this.hitbox, 0xff0000);
+      this.hitboxHelper.layers.set(DEBUG_CONFIG.camada);
       this.scene.add(this.hitboxHelper);
 
       this.hitboxAtaqueHelper = new THREE.Box3Helper(
@@ -147,6 +153,7 @@ export default class Personagem {
         0xffff00,
       );
       this.hitboxAtaqueHelper.visible = false;
+      this.hitboxAtaqueHelper.layers.set(DEBUG_CONFIG.camada);
       this.scene.add(this.hitboxAtaqueHelper);
 
       this.hitboxDefesaHelper = new THREE.Mesh(
@@ -160,6 +167,7 @@ export default class Personagem {
 
       this.hitboxDefesaHelper.visible = false;
       this.hitboxDefesaHelper.renderOrder = 1000;
+      this.hitboxDefesaHelper.layers.set(DEBUG_CONFIG.camada);
       this.scene.add(this.hitboxDefesaHelper);
 
       this.mixer = new THREE.AnimationMixer(this.personagem);

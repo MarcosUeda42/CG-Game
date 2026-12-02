@@ -251,6 +251,11 @@ export const CAMERA_CONFIG = {
   sensibilidadeZoom: 0.001,
 };
 
+export const DEBUG_CONFIG = {
+  tecla: "KeyT",
+  camada: 1,
+};
+
 export const SCENE_CONFIG = {
   instancing: true,
   warmup: true,

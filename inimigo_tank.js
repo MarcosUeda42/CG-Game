@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import * as SkeletonUtils from "three/addons/utils/SkeletonUtils.js";
-import { TANK_CONFIG } from "./config.js";
+import { TANK_CONFIG, DEBUG_CONFIG } from "./config.js";
 
 const loaderModeloTank = new GLTFLoader();
 const cacheModelosTank = new Map();
@@ -189,6 +189,10 @@ export default class InimigoTank {
           0x00ffff,
         );
         this.hitboxAtaqueHelper.visible = false;
+
+        this.helper.layers.set(DEBUG_CONFIG.camada);
+        this.hitboxAtaqueHelper.layers.set(DEBUG_CONFIG.camada);
+
         this.scene.add(this.helper);
         this.scene.add(this.hitboxAtaqueHelper);
 

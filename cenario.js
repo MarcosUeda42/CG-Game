@@ -1,6 +1,9 @@
 import * as THREE from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
-import { SCENE_CONFIG } from "./config.js";
+import {
+  SCENE_CONFIG,
+  DEBUG_CONFIG,
+} from "./config.js";
 
 // classe do cenario, terreno + iluminação
 export default class Cenario {
@@ -243,6 +246,7 @@ export default class Cenario {
         this.hitboxesParedes.push(hitbox);
 
         const helper = new THREE.Box3Helper(hitbox, 0x00ff00);
+        helper.layers.set(DEBUG_CONFIG.camada);
         this.scene.add(helper);
       });
     });
@@ -393,6 +397,7 @@ export default class Cenario {
       this.hitboxesParedes.push(hitbox);
 
       const helper = new THREE.Box3Helper(hitbox, 0x00ff00);
+      helper.layers.set(DEBUG_CONFIG.camada);
       this.scene.add(helper);
     });
   }

@@ -2,7 +2,7 @@ import * as THREE from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import * as SkeletonUtils from "three/addons/utils/SkeletonUtils.js";
 import Projetil from "./projetil.js";
-import { MAGE_CONFIG } from "./config.js";
+import { MAGE_CONFIG, DEBUG_CONFIG } from "./config.js";
 
 const ESCALA_MODELO = 0.0085;
 const loaderModeloInimigo = new GLTFLoader();
@@ -205,6 +205,7 @@ export default class Inimigo {
         this.mao = this.inimigo.getObjectByName("mixamorigRightHand");
 
         this.helper = new THREE.Box3Helper(this.hitbox, 0xff0000);
+        this.helper.layers.set(DEBUG_CONFIG.camada);
         this.scene.add(this.helper);
 
         this.mixer = new THREE.AnimationMixer(this.inimigo);

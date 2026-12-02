@@ -16,6 +16,7 @@ import {
   POWERUP_CONFIG,
   SCENE_CONFIG,
   CAMERA_CONFIG,
+  DEBUG_CONFIG,
 } from "./config.js";
 
 function lerPreferencia(chave, padrao) {
@@ -51,6 +52,8 @@ class Jogo {
 
     // inicializa a camera e renderizador
     this.camera = new Camera();
+    this.debugAtivo = false;
+    this.camera.camera.layers.disable(DEBUG_CONFIG.camada);
 
     const sensibilidadeSalva = Number(
       lerPreferencia("cg-game.sensibilidadeMouse", "100"),
@@ -143,6 +146,7 @@ class Jogo {
 
     this.debugEstadoJogo = document.createElement("div");
     Object.assign(this.debugEstadoJogo.style, {
+      display: "none",
       position: "fixed",
       left: "15px",
       bottom: "15px",
@@ -468,6 +472,32 @@ class Jogo {
     console.groupEnd();
   }
 
+  definirDebugMode(ativo) {
+    if (this.debugAtivo === ativo) return false;
+
+    this.debugAtivo = ativo;
+
+    if (ativo) {
+      this.camera.camera.layers.enable(
+        DEBUG_CONFIG.camada,
+      );
+    } else {
+      this.camera.camera.layers.disable(
+        DEBUG_CONFIG.camada,
+      );
+    }
+
+    this.debugEstadoJogo.style.display =
+      ativo ? "block" : "none";
+
+    this.tempoDebugEstado = 0;
+
+    if (ativo) {
+      this.atualizarDebugEstadoJogo();
+    }
+
+    return true;
+  }
   atualizarDebugEstadoJogo() {
     if (!this.debugEstadoJogo || !this.geradorInimigo) {
       return;
@@ -562,6 +592,7 @@ class Jogo {
   mostrarGameOver() {
     this.camera.modo = 1;
     this.gameOver = true;
+    this.definirDebugMode(false);
     this.controles.liberarMouse();
 
     const pontosFinais = this.pontuacao.getValor();
@@ -940,6 +971,19 @@ class Jogo {
       if (this.gameOver || this.pausado) return;
 
       this.pausado = true;
+
+      this.controles.teclas[DEBUG_CONFIG.tecla] = false;
+
+      const debugFoiDesativado =
+        this.definirDebugMode(false);
+
+      if (debugFoiDesativado) {
+        this.renderer.draw(
+          this.scene,
+          this.camera.camera,
+        );
+      }
+
       pauseMenu.classList.remove("hidden");
     };
 
@@ -990,6 +1034,14 @@ class Jogo {
     if (this.encerrado) return;
 
     this.animacaoId = requestAnimationFrame(this.animar);
+
+    const mostrarDebug =
+      this.partidaIniciada &&
+      !this.pausado &&
+      !this.gameOver &&
+      this.controles.getKeyStatus(DEBUG_CONFIG.tecla) === true;
+
+    this.definirDebugMode(mostrarDebug);
 
     if (this.pausado) {
       this.clock.getDelta();
@@ -1042,10 +1094,13 @@ class Jogo {
         this.projeteis,
       );
 
-      this.tempoDebugEstado += delta;
-      if (this.tempoDebugEstado >= 0.1) {
-        this.tempoDebugEstado = 0;
-        this.atualizarDebugEstadoJogo();
+      if (this.debugAtivo) {
+        this.tempoDebugEstado += delta;
+
+        if (this.tempoDebugEstado >= 0.1) {
+          this.tempoDebugEstado = 0;
+          this.atualizarDebugEstadoJogo();
+        }
       }
     }
 
