@@ -37,6 +37,7 @@ export default class Inimigo {
     particulas = null,
   ) {
     this.tipo = "mago";
+    this.aoMedirSpawn = null;
     this.url = url;
     this.inimigo = null;
     this.mixer = null;
@@ -198,7 +199,12 @@ export default class Inimigo {
       .then((gltf) => {
         if (this.removido) return;
 
+        const inicioClone = performance.now();
+
         this.inimigo = SkeletonUtils.clone(gltf.scene);
+
+        const fimClone = performance.now();
+
         this.inimigo.scale.setScalar(ESCALA_MODELO);
         this.inimigo.position.set(this.posX, this.posY, this.posZ);
         this.inimigo.add(this.healthSprite);
@@ -245,6 +251,20 @@ export default class Inimigo {
           this.currentAction = this.actions["Idle"];
           this.currentAction.play();
         }
+
+        const fimInicializacao = performance.now();
+
+        this.aoMedirSpawn?.(
+          "Mago: clone do modelo",
+          inicioClone,
+          fimClone,
+        );
+
+        this.aoMedirSpawn?.(
+          "Mago: inicializacao e animacoes",
+          fimClone,
+          fimInicializacao,
+        );
       })
       .catch((erro) => {
         console.error("Erro ao carregar modelo do inimigo:", erro);

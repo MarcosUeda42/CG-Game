@@ -37,8 +37,7 @@ export default class Personagem {
     this.atritoKnockback = PLAYER_CONFIG.knockback.atrito;
     this.aoMudarVida = null;
     this.multiplicadorDano = 1;
-    this.tempoBuffForca = 0;
-    this.duracaoBuffForca = 0;
+    this.buffsForca = [];
 
     this.stamina = PLAYER_CONFIG.stamina.maxima;
     this.staminaMax = PLAYER_CONFIG.stamina.maxima;
@@ -227,7 +226,11 @@ export default class Personagem {
       else this.knockbackVel.set(0, 0, 0);
     }
 
-    if (this.actions["Damage"]) this.mudarAnimacao("Damage");
+    if (this.actions["Damage"])
+      this.mudarAnimacao(
+        "Damage",
+        PLAYER_CONFIG.ataque.duracaoTransicaoDano,
+      );
     else {
       this.tempoDano = PLAYER_CONFIG.ataque.duracaoDanoFallback;
       this.mudarAnimacao("Idle"); // evita continuar tocando o ataque durante o stun
@@ -236,40 +239,64 @@ export default class Personagem {
     return true;
   }
   aplicarBuffForca(multiplicador, duracao) {
-    if (this.tempoBuffForca > 0 && this.multiplicadorDano > 1) {
-      this.multiplicadorDano = Math.min(
-        this.multiplicadorDano + multiplicador,
-        POWERUP_CONFIG.strength.multiplicadorMaximo,
-      );
-    } else {
-      this.multiplicadorDano = multiplicador;
-    }
+    if (duracao <= 0 || multiplicador <= 0) return;
 
-    this.tempoBuffForca = duracao;
-    this.duracaoBuffForca = duracao;
+    this.buffsForca.push({
+      multiplicador,
+      duracao,
+      restante: duracao,
+    });
+
+    this.buffsForca.sort(
+      (a, b) => a.restante - b.restante,
+    );
+
+    this.atualizarMultiplicadorDano();
   }
   atualizarBuffs(delta) {
-    if (this.tempoBuffForca <= 0) return;
+    if (this.buffsForca.length === 0) return;
 
-    this.tempoBuffForca -= delta;
-    if (this.tempoBuffForca <= 0) {
-      this.tempoBuffForca = 0;
-      this.duracaoBuffForca = 0;
-      this.multiplicadorDano = 1;
+    for (const buff of this.buffsForca) {
+      buff.restante -= delta;
+    }
+
+    const quantidadeAnterior = this.buffsForca.length;
+
+    this.buffsForca = this.buffsForca.filter(
+      (buff) => buff.restante > 0,
+    );
+
+    if (this.buffsForca.length !== quantidadeAnterior) {
+      this.atualizarMultiplicadorDano();
     }
   }
+  atualizarMultiplicadorDano() {
+    if (this.buffsForca.length === 0) {
+      this.multiplicadorDano = 1;
+      return;
+    }
+
+    const total = this.buffsForca.reduce(
+      (soma, buff) => soma + buff.multiplicador,
+      0,
+    );
+
+    this.multiplicadorDano = Math.min(
+      total,
+      POWERUP_CONFIG.strength.multiplicadorMaximo,
+    );
+  }
   getTempoBuffForca() {
-    return this.tempoBuffForca;
+    return this.buffsForca[0]?.restante ?? 0;
   }
   getDuracaoBuffForca() {
-    return this.duracaoBuffForca;
+    return this.buffsForca[0]?.duracao ?? 0;
   }
   getMultiplicadorDano() {
     return this.multiplicadorDano;
   }
   iniciarMorte() {
-    this.tempoBuffForca = 0;
-    this.duracaoBuffForca = 0;
+    this.buffsForca.length = 0;
     this.multiplicadorDano = 1;
     this.morto = true;
     this.damageMode = false;
@@ -593,12 +620,32 @@ export default class Personagem {
 
     nextAction.reset();
     nextAction.enabled = true;
-    nextAction.setEffectiveTimeScale(1);
+
+    const velocidade =
+      nome === "Damage"
+        ? Math.max(
+            1,
+            nextAction.getClip().duration /
+              PLAYER_CONFIG.ataque.duracaoAnimacaoDano,
+          )
+        : 1;
+
+    nextAction.setEffectiveTimeScale(velocidade);
     nextAction.setEffectiveWeight(1);
     nextAction.play();
 
-    if (this.currentAction)
-      this.currentAction.crossFadeTo(nextAction, duracao, true);
+    if (this.currentAction) {
+      const envolveDano =
+        nome === "Damage" ||
+        this.currentAction === this.actions["Damage"];
+
+      this.currentAction.crossFadeTo(
+        nextAction,
+        duracao,
+        !envolveDano,
+      );
+    }
+
     this.currentAction = nextAction;
   }
   atualizar(camera) {

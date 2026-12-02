@@ -15,6 +15,7 @@ export default class GeradorInimigo {
     this.aoTankAtacar = aoTankAtacar;
     this.aoMudarRound = aoMudarRound;
     this.inimigos = [];
+    this.aoMedirSpawn = null;
     this.poolTanks = [];
     this.poolTanksPronta = false;
     this.tempoTotal = 0;
@@ -157,6 +158,19 @@ export default class GeradorInimigo {
     if (this.limiteTotalAtual > limiteAnterior) {
       this.roundAtual = Math.min(this.roundAtual + 1, this.roundFinal);
       this.tempoRoundAtual = 0;
+      this.intervaloMago = Math.max(
+        SPAWN_CONFIG.mago.intervaloMinimo,
+        SPAWN_CONFIG.mago.intervaloInicial -
+          (this.roundAtual - 1) *
+            SPAWN_CONFIG.mago.reducaoPorRound,
+      );
+
+      this.intervaloTank = Math.max(
+        SPAWN_CONFIG.tank.intervaloMinimo,
+        SPAWN_CONFIG.tank.intervaloInicial -
+          (this.roundAtual - 1) *
+            SPAWN_CONFIG.tank.reducaoPorRound,
+      );
 
       if (typeof this.aoMudarRound === "function") {
         this.aoMudarRound(this.roundAtual, this.roundFinal);
@@ -196,6 +210,7 @@ export default class GeradorInimigo {
     if (!this.podeGerarMaisInimigos()) return;
 
     const posicao = this.gerarPosicaoSpawn();
+    const inicioConstrucao = performance.now();
     const novoInimigo = new Inimigo(
       "./inimigo/model.glb",
       this.scene,
@@ -208,6 +223,13 @@ export default class GeradorInimigo {
       this.particulas,
     );
 
+    this.aoMedirSpawn?.(
+      "Mago: construtor",
+      inicioConstrucao,
+      performance.now(),
+    );
+
+    novoInimigo.aoMedirSpawn = this.aoMedirSpawn;
     novoInimigo.carregar();
     this.inimigos.push(novoInimigo);
   }
@@ -220,8 +242,16 @@ export default class GeradorInimigo {
     if (!tank) return;
 
     const posicao = this.gerarPosicaoSpawn();
+    const inicioAtivacao = performance.now();
+
     tank.ativar(posicao.x, 0, posicao.z);
     this.inimigos.push(tank);
+
+    this.aoMedirSpawn?.(
+      "Orc: ativacao do pool",
+      inicioAtivacao,
+      performance.now(),
+    );
   }
   setIntervaloMago(valor) {
     if (valor <= 0) return;

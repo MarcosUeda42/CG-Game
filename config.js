@@ -15,7 +15,9 @@ export const PLAYER_CONFIG = {
     velocidadeBase: 1,
     multiplicadorPreparacao: 2.6,
     cooldownCombo: 0.2,
-    duracaoDanoFallback: 0.5,
+    duracaoAnimacaoDano: 0.3,
+    duracaoTransicaoDano: 0.05,
+    duracaoDanoFallback: 0.3,
     duracaoTransicaoAtaque: 0.05,
     golpes: [
       {
@@ -208,18 +210,22 @@ export const SPAWN_CONFIG = {
 
   mago: {
     intervaloInicial: 8,
+    reducaoPorRound: 0.5,
+    intervaloMinimo: 4,
     limiteSimultaneo: 6,
   },
 
   tank: {
     intervaloInicial: 10,
+    reducaoPorRound: 0.5,
+    intervaloMinimo: 5,
     limiteSimultaneo: 4,
   },
 };
 
 export const POWERUP_CONFIG = {
-  chanceHealth: 0.1,
-  chanceStrength: 0.1,
+  chanceHealth: 0.15,
+  chanceStrength: 0.15,
 
   health: {
     cura: 20,
@@ -241,4 +247,9 @@ export const CAMERA_CONFIG = {
 
 export const SCENE_CONFIG = {
   instancing: true,
+
+  benchmark: {
+    automatico: true,
+    duracao: 120,
+  },
 };

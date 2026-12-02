@@ -75,6 +75,20 @@ class Jogo {
     this.tempoDesempenho = 0;
     this.fpsMedio = 0;
     this.benchmark = null;
+    this.geradorInimigo.aoMedirSpawn = (
+      etapa,
+      inicioMs,
+      fimMs,
+    ) => {
+      if (!this.benchmark || this.pausado) return;
+
+      this.benchmark.eventosSpawn.push({
+        etapa,
+        inicioMs,
+        fimMs,
+        duracaoMs: fimMs - inicioMs,
+      });
+    };
 
     window.iniciarBenchmark = (duracao = 30) => {
       this.iniciarBenchmark(duracao);
@@ -198,6 +212,7 @@ class Jogo {
       duracao,
       tempo: 0,
       amostras: [],
+      eventosSpawn: [],
       instancing: SCENE_CONFIG.instancing,
     };
 
@@ -208,7 +223,7 @@ class Jogo {
     );
   }
 
-  coletarBenchmark(delta) {
+  coletarBenchmark(delta, instanteFrame) {
     const b = this.benchmark;
 
     if (!b || delta <= 0) return;
@@ -225,6 +240,7 @@ class Jogo {
 
     b.amostras.push({
       ms: delta * 1000,
+      instanteMs: instanteFrame,
       calls: info.calls,
       triangulos: info.triangles,
       inimigos: this.geradorInimigo.inimigos.length,
@@ -308,6 +324,55 @@ class Jogo {
           drawCalls: (g.calls / g.frames).toFixed(2),
           triangulos: (g.triangulos / g.frames).toFixed(0),
         })),
+    );
+
+    const referencia = b.amostras[0].instanteMs;
+
+    console.log("Diagnostico de spawn:");
+
+    console.table(
+        b.eventosSpawn.map((evento) => {
+          const framesProximos = b.amostras.filter(
+            (a) =>
+              a.instanteMs >= evento.inicioMs &&
+              a.instanteMs <= evento.fimMs + 100,
+          );
+
+          const pico = framesProximos.reduce(
+            (maior, a) => Math.max(maior, a.ms),
+            0,
+          );
+
+          return {
+            etapa: evento.etapa,
+            tempoJogo_s: ((evento.inicioMs - referencia) / 1000).toFixed(2),
+            processamento_ms: evento.duracaoMs.toFixed(2),
+            picoProximo_ms: framesProximos.length ? pico.toFixed(2) : "--",
+          };
+        }),
+    );
+
+    console.log("Frames lentos e eventos de spawn proximos:");
+
+    console.table(
+        b.amostras
+          .filter((a) => a.ms > 33.3)
+          .sort((a, b) => b.ms - a.ms)
+          .slice(0, 20)
+          .map((a) => ({
+            tempoJogo_s: ((a.instanteMs - referencia) / 1000).toFixed(2),
+            frame_ms: a.ms.toFixed(2),
+            inimigos: a.inimigos,
+            eventos:
+              b.eventosSpawn
+                .filter(
+                  (e) =>
+                    e.inicioMs <= a.instanteMs &&
+                    e.fimMs >= a.instanteMs - a.ms - 100,
+                )
+                .map((e) => e.etapa)
+                .join(", ") || "Nenhum",
+          })),
     );
 
     console.groupEnd();
@@ -431,6 +496,10 @@ class Jogo {
     this.gameOverEl.style.setProperty("--y", `${y}%`);
   }
   iniciar() {
+    if (SCENE_CONFIG.benchmark.automatico) {
+      this.iniciarBenchmark(SCENE_CONFIG.benchmark.duracao);
+    }
+
     this.cenario.renderizar();
     this.personagem.carregar();
     this.animar();
@@ -506,6 +575,7 @@ class Jogo {
     }
 
     const delta = this.clock.getDelta();
+    const instanteFrame = performance.now();
     this.framesDesempenho++;
     this.tempoDesempenho += delta;
 
@@ -597,7 +667,7 @@ class Jogo {
 
     this.camera.atualizarPosicao(this.personagem.getPosition());
     this.renderer.draw(this.scene, this.camera.camera);
-    this.coletarBenchmark(delta);
+    this.coletarBenchmark(delta, instanteFrame);
     if (this.gameOver) this.atualizarSpotGameOver();
     this.ui.updatePlayerHealth();
     this.ui.updatePlayerStamina();
