@@ -54,6 +54,26 @@ class PowerUp {
 
         this.modelo = modeloBase.clone(true);
 
+        this.modelo.traverse((obj) => {
+          if (!obj.isMesh || !obj.material) return;
+          const converter = (matAntigo) =>
+            new THREE.MeshLambertMaterial({
+              color: matAntigo.color ? matAntigo.color.clone() : 0xffffff,
+              map: matAntigo.map || null,
+              emissive: matAntigo.emissive ? matAntigo.emissive.clone() : 0x000000,
+              emissiveMap: matAntigo.emissiveMap || null,
+              emissiveIntensity: matAntigo.emissiveIntensity ?? 1,
+              transparent: Boolean(matAntigo.transparent),
+              opacity: matAntigo.opacity ?? 1,
+              vertexColors: Boolean(matAntigo.vertexColors || obj.geometry?.attributes?.color),
+              side: matAntigo.side ?? THREE.FrontSide,
+            });
+
+          obj.material = Array.isArray(obj.material)
+            ? obj.material.map(converter)
+            : converter(obj.material);
+        });
+
         if (caminhoModelo === "./objetos/red_potion.glb") {
           const objetosParaRemover = [];
 
