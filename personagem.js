@@ -119,7 +119,7 @@ export default class Personagem {
     this.resetarAtaque();
   }
   carregar() {
-    this.loader.load(this.url, (gltf) => {
+    return this.loader.loadAsync(this.url).then((gltf) => {
       this.pivot = new THREE.Group();
       this.scene.add(this.pivot);
 

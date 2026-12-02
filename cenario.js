@@ -9,8 +9,10 @@ export default class Cenario {
     this.hitboxesParedes = [];
   }
 
-  criarTerreno() {
-    const textura = new THREE.TextureLoader().load("./texturas/Grass 11.png");
+  async criarTerreno() {
+    const textura = await new THREE.TextureLoader().loadAsync(
+      "./texturas/Grass 11.png",
+    );
     textura.colorSpace = THREE.SRGBColorSpace;
     textura.wrapS = textura.wrapT = THREE.RepeatWrapping;
     textura.repeat.set(20, 20); // repete 20x em cada direção
@@ -151,7 +153,7 @@ export default class Cenario {
     const loader = new GLTFLoader();
 
     // https://poly.pizza/m/OQvi8PIZ40
-    loader.load("./objetos/rocks.glb", (gltf) => {
+    return loader.loadAsync("./objetos/rocks.glb").then((gltf) => {
       const montanha = gltf.scene;
 
       // modelo, x, y, z, escala, rotação Y
@@ -174,17 +176,19 @@ export default class Cenario {
     });
   }
 
-  criarArvores() {
+  async criarArvores() {
     const loader = new GLTFLoader();
     const texLoader = new THREE.TextureLoader();
 
-    const texFolhas = texLoader.load("./texturas/foliage.png");
-    const texTronco = texLoader.load("./texturas/tree_bark.png");
+    const [texFolhas, texTronco] = await Promise.all([
+      texLoader.loadAsync("./texturas/foliage.png"),
+      texLoader.loadAsync("./texturas/tree_bark.png"),
+    ]);
     texFolhas.colorSpace = THREE.SRGBColorSpace;
     texTronco.colorSpace = THREE.SRGBColorSpace;
 
     // https://poly.pizza/m/s6yZuyU2y5
-    loader.load("./objetos/tree.glb", (gltf) => {
+    return loader.loadAsync("./objetos/tree.glb").then((gltf) => {
       const arvore = gltf.scene;
 
       arvore.traverse((obj) => {
@@ -257,7 +261,7 @@ export default class Cenario {
     const loader = new GLTFLoader();
 
     // https://poly.pizza/m/pNsfJzhXiD
-    loader.load("./objetos/torch.glb", (gltf) => {
+    return loader.loadAsync("./objetos/torch.glb").then((gltf) => {
       const tocha = gltf.scene;
 
       this.adicionarTocha(tocha, -13, 0, -9, 0.75);
@@ -272,7 +276,7 @@ export default class Cenario {
     const loader = new GLTFLoader();
 
     // https://poly.pizza/m/vUJjrRsFp4
-    loader.load("./objetos/grass.glb", (gltf) => {
+    return loader.loadAsync("./objetos/grass.glb").then((gltf) => {
       const grama = gltf.scene;
 
       const gramasConfig = [];
@@ -289,13 +293,20 @@ export default class Cenario {
     });
   }
 
-  criarParede() {
+  async criarParede() {
     const texLoader = new THREE.TextureLoader();
 
-    const texPedra = texLoader.load("./texturas/stone.png");
-    const texTronco = texLoader.load("./texturas/planks.png");
-    const texPisoTronco = texLoader.load("./texturas/planks.png");
-    const texPedraEscura = texLoader.load("./texturas/darkstone.jpg");
+    const [
+      texPedra,
+      texTronco,
+      texPisoTronco,
+      texPedraEscura,
+    ] = await Promise.all([
+      texLoader.loadAsync("./texturas/stone.png"),
+      texLoader.loadAsync("./texturas/planks.png"),
+      texLoader.loadAsync("./texturas/planks.png"),
+      texLoader.loadAsync("./texturas/darkstone.jpg"),
+    ]);
     texPedra.colorSpace = THREE.SRGBColorSpace;
     texPedra.wrapS = THREE.RepeatWrapping;
     texPedra.wrapT = THREE.RepeatWrapping;
@@ -386,13 +397,16 @@ export default class Cenario {
     });
   }
 
-  renderizar() {
-    this.criarTerreno();
+  async renderizar() {
     this.criarIluminacao();
-    this.criarMontanha();
-    this.criarArvores();
-    this.criarTochas();
-    this.criarGrama();
-    this.criarParede();
+
+    await Promise.all([
+      this.criarTerreno(),
+      this.criarMontanha(),
+      this.criarArvores(),
+      this.criarTochas(),
+      this.criarGrama(),
+      this.criarParede(),
+    ]);
   }
 }

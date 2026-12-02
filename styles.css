@@ -409,3 +409,64 @@ body {
     opacity: 0.45;
   }
 }
+
+#loading-screen {
+  position: fixed;
+  inset: 0;
+  z-index: 10000;
+  background: #151111;
+  color: #e2c58a;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  font-family: OptimusPrinceps, Georgia, serif;
+  text-align: center;
+}
+
+#loading-screen h1 {
+  font-size: 3rem;
+  letter-spacing: 0.15em;
+  margin-bottom: 15px;
+}
+
+#loading-status {
+  font-family: Arial, sans-serif;
+  color: #bdb4aa;
+}
+
+#loading-bar {
+  width: min(320px, 80vw);
+  height: 6px;
+  background: #42362c;
+  border-radius: 4px;
+  overflow: hidden;
+  margin: 20px 0;
+}
+
+#loading-fill {
+  width: 40%;
+  height: 100%;
+  background: #c9a366;
+  animation: carregamento 1.2s ease-in-out infinite alternate;
+}
+
+@keyframes carregamento {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(250%);
+  }
+}
+
+#loading-start-button {
+  padding: 14px 32px;
+  background: #92743e;
+  color: white;
+  border: 1px solid #c9a366;
+  border-radius: 5px;
+  font-family: inherit;
+  font-size: 1.3rem;
+  cursor: pointer;
+}

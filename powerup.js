@@ -47,7 +47,8 @@ class PowerUp {
     this.pivot.position.copy(posicao);
     this.scene.add(this.pivot);
 
-    carregarModeloPowerUp(caminhoModelo)
+    this.promessaCarregamento =
+      carregarModeloPowerUp(caminhoModelo)
       .then((modeloBase) => {
         if (this.coletado) return;
 

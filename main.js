@@ -136,7 +136,6 @@ class Jogo {
     this.avisoRoundTimer = null;
     this.avisoRoundFimTimer = null;
 
-    this.mostrarAvisoRound(1, this.geradorInimigo.getRoundFinal());
     this.atualizarDebugEstadoJogo();
 
     this.clock = new THREE.Clock();
@@ -413,7 +412,12 @@ class Jogo {
           : "--"
       } ms<br>` +
       `Draw Calls: ${this.renderer.renderer.info.render.calls}<br>` +
-      `Triângulos: ${this.renderer.renderer.info.render.triangles}`;
+      `Triângulos: ${this.renderer.renderer.info.render.triangles}<br>` +
+      `Benchmark: ${
+       this.benchmark
+         ? `${Math.floor(this.benchmark.tempo)}/${this.benchmark.duracao}s`
+         : "Inativo"
+      }`;
   }
   tentarDroparPowerUp(inimigo) {
     if (!inimigo) return;
@@ -495,18 +499,140 @@ class Jogo {
     this.gameOverEl.style.setProperty("--x", `${x}%`);
     this.gameOverEl.style.setProperty("--y", `${y}%`);
   }
-  iniciar() {
-    if (SCENE_CONFIG.benchmark.automatico) {
-      this.iniciarBenchmark(SCENE_CONFIG.benchmark.duracao);
+  async iniciar() {
+    const status =
+      document.getElementById("loading-status");
+
+    status.textContent =
+      "Carregando modelos e texturas...";
+
+    await Promise.all([
+      this.cenario.renderizar(),
+      this.personagem.carregar(),
+      this.geradorInimigo.promessaCarregamento,
+      ...this.powerups.map(
+        (p) => p.promessaCarregamento,
+      ),
+    ]);
+
+    if (this.powerups.some((p) => !p.modelo)) {
+      throw new Error(
+        "Falha ao carregar os power-ups iniciais.",
+      );
     }
 
-    this.cenario.renderizar();
-    this.personagem.carregar();
-    this.animar();
+    status.textContent =
+      "Preparando a renderização...";
+
+    await new Promise((resolve) => {
+      requestAnimationFrame(resolve);
+    });
+
+    this.camera.atualizarPosicao(
+      this.personagem.getPosition(),
+    );
+
+    this.renderer.draw(
+      this.scene,
+      this.camera.camera,
+    );
+
+    const canvas = this.renderer.getDOMElement();
+
+    if (document.pointerLockElement === canvas) {
+      this.iniciarPartida();
+      return;
+    }
+
+    document.getElementById("loading-title")
+      .textContent = "Arena pronta";
+
+    status.textContent =
+      "Clique para iniciar a partida.";
+
+    document.getElementById("loading-bar")
+      .classList.add("hidden");
+
+    const botao = document.getElementById(
+      "loading-start-button",
+    );
+
+    botao.classList.remove("hidden");
+
+    const aoCapturarMouse = () => {
+      if (document.pointerLockElement !== canvas) return;
+
+      document.removeEventListener(
+        "pointerlockchange",
+        aoCapturarMouse,
+      );
+
+      this.iniciarPartida();
+    };
+
+    document.addEventListener(
+      "pointerlockchange",
+      aoCapturarMouse,
+    );
+
+    botao.addEventListener("click", () => {
+      this.controles.capturarMouse();
+    });
+  }
+  iniciarPartida() {
+    if (this.partidaIniciada) return;
+
+    if (
+      document.pointerLockElement !==
+      this.renderer.getDOMElement()
+    ) {
+      return;
+    }
+
+    this.partidaIniciada = true;
+    this.pausado = false;
+
+    document.getElementById("loading-screen")
+      .classList.add("hidden");
+
+    document.getElementById("pause-menu")
+      .classList.add("hidden");
+
+    for (const id of [
+      "health-bar",
+      "stamina-bar",
+      "score",
+    ]) {
+      document.getElementById(id)
+        .classList.remove("hidden");
+    }
+
+    this.controles.consumirMovimentoMouse();
+    this.controles.consumirDeltaRoda();
+
+    this.controles.teclas = {};
+    this.controles.mousePressionado = false;
+    this.controles.mouseDireitoPressionado = false;
+
     this.configurarPausa();
     this.configurarGameOver();
     this.configurarRestart();
-    this.controles.capturarMouse();
+
+    this.mostrarAvisoRound(
+      1,
+      this.geradorInimigo.getRoundFinal(),
+    );
+
+    this.clock.start();
+    this.personagem.clock.start();
+
+    if (SCENE_CONFIG.benchmark.automatico) {
+      this.iniciarBenchmark(
+        SCENE_CONFIG.benchmark.duracao,
+      );
+    }
+
+    this.animar();
   }
   configurarPausa() {
     const pauseMenu = document.getElementById("pause-menu");
@@ -685,9 +811,6 @@ class Jogo {
 window.addEventListener("DOMContentLoaded", () => {
   const startButton = document.getElementById("start-button");
   const titleScreen = document.getElementById("title-screen");
-  const healthBar = document.getElementById("health-bar");
-  const score = document.getElementById("score");
-  const staminaBar = document.getElementById("stamina-bar");
   const historyButton = document.getElementById("history-button");
   const historyScreen = document.getElementById("history-screen");
   const historyList = document.getElementById("history-list");
@@ -718,13 +841,68 @@ window.addEventListener("DOMContentLoaded", () => {
     });
   };
 
-  const iniciarJogo = () => {
-    titleScreen.classList.add("hidden");
-    healthBar.classList.remove("hidden");
-    staminaBar.classList.remove("hidden");
-    score.classList.remove("hidden");
+  let iniciandoJogo = false;
 
-    new Jogo(historico).iniciar();
+  const iniciarJogo = async (evento) => {
+    if (iniciandoJogo) return;
+    iniciandoJogo = true;
+
+    titleScreen.classList.add("hidden");
+
+    const loadingScreen =
+      document.getElementById("loading-screen");
+
+    loadingScreen.classList.remove("hidden");
+
+    const inicioCarregamento = performance.now();
+
+    try {
+      const jogo = new Jogo(historico);
+
+      if (evento?.isTrusted) {
+        jogo.controles.capturarMouse();
+      }
+
+      await new Promise((resolve) => {
+        requestAnimationFrame(() => {
+          requestAnimationFrame(resolve);
+        });
+      });
+
+      await jogo.iniciar();
+
+      console.log(
+        "Carregamento inicial:",
+        (
+          (performance.now() - inicioCarregamento)
+          / 1000
+        ).toFixed(2) + "s",
+      );
+    } catch (erro) {
+      if (document.pointerLockElement) {
+        document.exitPointerLock();
+      }
+
+      console.error("Erro na inicialização:", erro);
+
+      document.getElementById("loading-title")
+        .textContent = "Erro de carregamento";
+
+      document.getElementById("loading-status")
+        .textContent = "Não foi possível preparar a arena.";
+
+      document.getElementById("loading-bar")
+        .classList.add("hidden");
+
+      const botao = document.getElementById(
+        "loading-start-button",
+      );
+
+      botao.textContent = "Tentar novamente";
+      botao.classList.remove("hidden");
+
+      botao.onclick = () => window.location.reload();
+    }
   };
 
   startButton.addEventListener("click", iniciarJogo);

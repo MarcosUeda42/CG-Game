@@ -35,14 +35,13 @@ export default class GeradorInimigo {
       ) + 1;
     this.ativo = true;
     this.particulas = new Particulas(scene, 600);
-    Inimigo.preload("./inimigo/model.glb").catch((erro) => {
-      console.error("Erro ao pré-carregar inimigo:", erro);
-    });
-    InimigoTank.preload("./tank/model_fixed.glb")
-      .then(() => this.prepararPoolTanks())
-      .catch((erro) => {
-        console.error("Erro ao pré-carregar Tank:", erro);
-      });
+    this.promessaCarregamento = Promise.all([
+      Inimigo.preload("./inimigo/model.glb"),
+
+      InimigoTank.preload("./tank/model_fixed.glb").then(() =>
+        this.prepararPoolTanks(),
+      ),
+    ]);
   }
   prepararPoolTanks() {
     const quantidade = SPAWN_CONFIG.tank.limiteSimultaneo;
@@ -75,13 +74,15 @@ export default class GeradorInimigo {
       this.poolTanks.push(tank);
     }
 
-    Promise.all(promessas)
-      .then(() => {
-        this.poolTanksPronta = true;
-      })
-      .catch((erro) => {
-        console.error("Erro ao preparar pool de Tanks:", erro);
-      });
+    return Promise.all(promessas).then(() => {
+      if (
+        this.poolTanks.some((tank) => !tank.inimigo || !tank.mixer)
+      ) {
+        throw new Error("Falha ao preparar o pool dos Orcs.");
+      }
+
+      this.poolTanksPronta = true;
+    });
   }
   atualizar(delta, posJogador, listaProjeteis) {
     if (!this.ativo) return;
