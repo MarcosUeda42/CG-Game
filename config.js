@@ -251,6 +251,82 @@ export const CAMERA_CONFIG = {
   sensibilidadeZoom: 0.001,
 };
 
+export const AUDIO_CONFIG = {
+  volumePadrao: 100,
+  maxSonsSimultaneos: 32,
+
+  efeitos: {
+    buttonClick: {
+      arquivo: "button-click.ogg",
+      volume: 1.0,
+    },
+    swordSwing: {
+      arquivo: "sword-swing.ogg",
+      volume: 1.0,
+    },
+    swordHit: {
+      arquivo: "sword-hit.ogg",
+      volume: 1.0,
+    },
+    shieldHit: {
+      arquivo: "shield-hit.ogg",
+      volume: 1.0,
+    },
+    playerHit: {
+      arquivo: "player-hit.ogg",
+      volume: 1.0,
+    },
+    playerDeath: {
+      arquivo: "player-death.ogg",
+      volume: 1.0,
+    },
+    fireballCast: {
+      arquivo: "fireball-cast.ogg",
+      volume: 1.0,
+    },
+    fireballHit: {
+      arquivo: "fireball-hit.ogg",
+      volume: 1.0,
+    },
+    mageDeath: {
+      arquivo: "mage-death.ogg",
+      volume: 1.0,
+    },
+    orcChargeAttack: {
+      arquivo: "orc-charge-attack.ogg",
+      volume: 1.0,
+    },
+    orcAttackHit: {
+      arquivo: "orc-attack-hit.ogg",
+      volume: 1.0,
+    },
+    orcDeath: {
+      arquivo: "orc-death.ogg",
+      volume: 1.0,
+    },
+    pickPowerup: {
+      arquivo: "pick-powerup.ogg",
+      volume: 1.0,
+    },
+    newRound: {
+      arquivo: "new-round.ogg",
+      volume: 1.0,
+    },
+    finalRound1: {
+      arquivo: "finalround1.ogg",
+      volume: 0.5,
+    },
+    finalRound2: {
+      arquivo: "finalround2.ogg",
+      volume: 0.5,
+    },
+    levelUp: {
+      arquivo: "level-up.ogg",
+      volume: 1.0,
+    },
+  },
+};
+
 export const DEBUG_CONFIG = {
   tecla: "KeyT",
   camada: 1,

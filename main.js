@@ -10,8 +10,10 @@ import GeradorInimigo from "./gerador_inimigo.js";
 import UI from "./ui.js";
 import Pontuacao from "./pontuacao.js";
 import HistoricoPontuacao from "./historico_pontuacao.js";
+import GerenciadorAudio from "./audio.js";
 import { StrengthPowerUp, HealthPowerUp } from "./powerup.js";
 import {
+  AUDIO_CONFIG,
   MAGE_CONFIG,
   POWERUP_CONFIG,
   SCENE_CONFIG,
@@ -41,6 +43,11 @@ function salvarPreferencia(chave, valor) {
 class Jogo {
   constructor(historico, aoReiniciar) {
     this.aoReiniciar = aoReiniciar;
+    const volumeSalvo = Number(
+      lerPreferencia("cg-game.volume", String(AUDIO_CONFIG.volumePadrao)),
+    );
+    this.audio = new GerenciadorAudio(volumeSalvo);
+    this.audio.preload();
     this.eventos = new AbortController();
     this.animacaoId = null;
     this.encerrado = false;
@@ -87,6 +94,12 @@ class Jogo {
       this.cenario,
     );
     this.ui = new UI(this.personagem);
+    this.personagem.aoTocarSom = (nome) => {
+      this.audio.tocar(nome);
+    };
+    this.personagem.aoBloquear = () => {
+      this.audio.tocar("shieldHit");
+    };
 
     this.pontuacao = new Pontuacao();
     this.ui.updateScore(this.pontuacao.getValor());
@@ -98,6 +111,9 @@ class Jogo {
       (pontos, inimigo) => {
         const novoValor = this.pontuacao.adicionar(pontos);
         this.ui.updateScore(novoValor);
+        this.audio.tocar(
+          inimigo?.tipo === "tank" ? "orcDeath" : "mageDeath",
+        );
 
         this.tentarDroparPowerUp(inimigo);
       },
@@ -110,7 +126,12 @@ class Jogo {
           return false;
         }
 
-        this.personagem.dano(dano);
+        const sobreviveu = this.personagem.dano(dano);
+        if (sobreviveu) {
+          this.audio.tocar(
+            this.personagem.getHealth() <= 0 ? "playerDeath" : "playerHit",
+          );
+        }
 
         return true;
       },
@@ -201,12 +222,14 @@ class Jogo {
         this.scene,
         new THREE.Vector3(-2, 1.7, 3),
         POWERUP_CONFIG.health.cura,
+        () => this.audio.tocar("pickPowerup"),
       ),
       new StrengthPowerUp(
         this.scene,
         new THREE.Vector3(2, 1.5, 3),
         POWERUP_CONFIG.strength.multiplicador,
         POWERUP_CONFIG.strength.duracao,
+        () => this.audio.tocar("pickPowerup"),
       ),
     ];
   }
@@ -248,6 +271,7 @@ class Jogo {
 
     this.cenario.descartarCeuNoturno();
     this.scene.clear();
+    this.audio.encerrar();
 
     const renderer = this.renderer.renderer;
 
@@ -267,6 +291,11 @@ class Jogo {
   }
   mostrarAvisoRound(round, roundFinal) {
     if (!this.avisoRound) return;
+    if (round >= roundFinal) {
+      this.audio.tocarSimultaneos(["finalRound1", "finalRound2"]);
+    } else {
+      this.audio.tocar("newRound");
+    }
 
     if (this.avisoRoundTimer) {
       clearTimeout(this.avisoRoundTimer);
@@ -551,7 +580,12 @@ class Jogo {
       posicao.y = 1.7;
 
       this.powerups.push(
-        new HealthPowerUp(this.scene, posicao, POWERUP_CONFIG.health.cura),
+        new HealthPowerUp(
+          this.scene,
+          posicao,
+          POWERUP_CONFIG.health.cura,
+          () => this.audio.tocar("pickPowerup"),
+        ),
       );
 
       return;
@@ -566,6 +600,7 @@ class Jogo {
           posicao,
           POWERUP_CONFIG.strength.multiplicador,
           POWERUP_CONFIG.strength.duracao,
+          () => this.audio.tocar("pickPowerup"),
         ),
       );
     }
@@ -826,6 +861,7 @@ class Jogo {
     );
 
     this.ouvir(botao, "click", () => {
+      void this.audio.desbloquear();
       this.controles.capturarMouse();
     });
   }
@@ -904,6 +940,9 @@ class Jogo {
     const sensitivityValue =
       document.getElementById("mouse-sensitivity-value");
 
+    const volumeSlider = document.getElementById("audio-volume");
+    const volumeValue = document.getElementById("audio-volume-value");
+
     const atualizarBotaoAntialias = () => {
       const ativo = this.renderer.antialias;
 
@@ -922,6 +961,9 @@ class Jogo {
 
     sensitivityValue.textContent =
       `${this.sensibilidadePercentual}%`;
+
+    volumeSlider.value = this.audio.volumeGeral;
+    volumeValue.textContent = `${this.audio.volumeGeral}%`;
 
     this.ouvir(antialiasButton, "click", () => {
       if (!this.pausado || this.gameOver) return;
@@ -966,6 +1008,13 @@ class Jogo {
         "cg-game.sensibilidadeMouse",
         this.sensibilidadePercentual,
       );
+    });
+
+    this.ouvir(volumeSlider, "input", () => {
+      const volume = Number(volumeSlider.value);
+      this.audio.definirVolume(volume);
+      volumeValue.textContent = `${volume}%`;
+      salvarPreferencia("cg-game.volume", volume);
     });
 
     const pausar = () => {
@@ -1139,7 +1188,12 @@ class Jogo {
       }
 
       if (p.hitbox.intersectsBox(this.personagem.hitbox)) {
-        this.personagem.dano(MAGE_CONFIG.projetil.dano);
+        const sobreviveu = this.personagem.dano(MAGE_CONFIG.projetil.dano);
+        if (sobreviveu) {
+          this.audio.tocar(
+            this.personagem.getHealth() <= 0 ? "playerDeath" : "fireballHit",
+          );
+        }
         p.destruir();
         this.projeteis.splice(i, 1);
         continue;
@@ -1309,7 +1363,9 @@ window.addEventListener("DOMContentLoaded", () => {
     }
   };
 
-  startButton.addEventListener("click", iniciarJogo);
+  startButton.addEventListener("click", (evento) => {
+    void iniciarJogo(evento);
+  });
   historyButton.addEventListener("click", () => {
     renderizarHistorico();
 
