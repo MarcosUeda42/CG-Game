@@ -19,6 +19,12 @@ export const PLAYER_CONFIG = {
     duracaoTransicaoDano: 0.05,
     duracaoDanoFallback: 0.3,
     duracaoTransicaoAtaque: 0.05,
+    direcionamento: {
+      ativo: true,
+      anguloMaximoPorGolpe: 70,
+      velocidadeGiro: 270,
+      atrasoInicial: 0.02,
+    },
     golpes: [
       {
         dano: 40,
@@ -90,6 +96,12 @@ export const PLAYER_CONFIG = {
 
 export const MAGE_CONFIG = {
   healthMax: 100,
+
+  hitboxCorpo: {
+    largura: 0.6,
+    altura: 1.8,
+    profundidade: 0.6,
+  },
 
   movimento: {
     velocidade: 2.5,
@@ -186,6 +198,14 @@ export const TANK_CONFIG = {
 
 export const SPAWN_CONFIG = {
   areaMetade: 25,
+
+  validacao: {
+    distanciaMinimaJogador: 5,
+    margemObstaculo: 0.25,
+    margemInimigos: 0.3,
+    maxTentativas: 32,
+    intervaloNovaTentativa: 0.5,
+  },
 
   limiteTotal: {
     inicial: 3,

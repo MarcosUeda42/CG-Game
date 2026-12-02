@@ -72,6 +72,8 @@ export default class Personagem {
     this.tempoRecarga = 0;
     this.passoMelee = -1;
     this.velocidadeGiro = PLAYER_CONFIG.movimento.velocidadeGiro;
+    this.anguloAlvoGolpe = null;
+    this.tempoDirecionamentoGolpe = 0;
 
     this.hitbox = new THREE.Box3();
     this.hitboxHelper = null;
@@ -305,7 +307,7 @@ export default class Personagem {
       if (this.tempoDano <= 0) this.terminarDano();
     }
   }
-  ataque(delta) {
+  ataque(delta, camera) {
     if (this.tempoRecarga > 0) this.tempoRecarga -= delta;
 
     if (this.passoMelee === -1) {
@@ -314,7 +316,7 @@ export default class Personagem {
         this.tempoRecarga <= 0 &&
         !this.defendendo
       )
-        this.iniciarAtaque(0);
+        this.iniciarAtaque(0, camera);
       return;
     }
 
@@ -346,7 +348,7 @@ export default class Personagem {
       const temProximo = this.passoMelee + 1 < this.meleeStates.length;
 
       if (this.proximoSolicitado && temProximo)
-        this.iniciarAtaque(this.passoMelee + 1);
+        this.iniciarAtaque(this.passoMelee + 1, camera);
       else this.resetarAtaque();
     }
   }
@@ -488,7 +490,105 @@ export default class Personagem {
       );
     }
   }
-  iniciarAtaque(indice) {
+  definirDirecaoGolpe(camera) {
+    this.anguloAlvoGolpe = null;
+    this.tempoDirecionamentoGolpe = 0;
+
+    const cfg = PLAYER_CONFIG.ataque.direcionamento;
+
+    if (!cfg.ativo || !camera) return;
+
+    // A câmera olha da sua posição em direção ao Player.
+    const anguloCamera = camera.angulo + Math.PI;
+
+    const anguloAtual = this.pivot.rotation.y;
+
+    const diferenca = Math.atan2(
+      Math.sin(anguloCamera - anguloAtual),
+      Math.cos(anguloCamera - anguloAtual),
+    );
+
+    const limite = THREE.MathUtils.degToRad(
+      cfg.anguloMaximoPorGolpe,
+    );
+
+    const correcao = THREE.MathUtils.clamp(
+      diferenca,
+      -limite,
+      limite,
+    );
+
+    this.anguloAlvoGolpe = anguloAtual + correcao;
+  }
+
+  atualizarDirecionamentoGolpe(delta) {
+    if (
+      this.passoMelee === -1 ||
+      this.anguloAlvoGolpe === null
+    ) {
+      return;
+    }
+
+    const cfg = PLAYER_CONFIG.ataque.direcionamento;
+    const passo = this.meleeStates[this.passoMelee];
+
+    // Não permitir rotação durante a janela de acerto
+    // nem durante a recuperação do golpe.
+    if (!cfg.ativo || this.tempoAtaque >= passo.hitInicio) {
+      this.anguloAlvoGolpe = null;
+      return;
+    }
+
+    this.tempoDirecionamentoGolpe += delta;
+
+    if (
+      this.tempoDirecionamentoGolpe <
+      cfg.atrasoInicial
+    ) {
+      return;
+    }
+
+    const diferenca = Math.atan2(
+      Math.sin(
+        this.anguloAlvoGolpe - this.pivot.rotation.y,
+      ),
+      Math.cos(
+        this.anguloAlvoGolpe - this.pivot.rotation.y,
+      ),
+    );
+
+    const limiteFrame =
+      THREE.MathUtils.degToRad(cfg.velocidadeGiro) *
+      delta;
+
+    const giro = THREE.MathUtils.clamp(
+      diferenca,
+      -limiteFrame,
+      limiteFrame,
+    );
+
+    if (Math.abs(giro) < 0.000001) return;
+
+    // Rotacionar também a referência anterior do root motion,
+    // evitando deslocamento artificial causado pelo giro.
+    if (this._offX !== null && this._offZ !== null) {
+      const cos = Math.cos(giro);
+      const sen = Math.sin(giro);
+
+      const anteriorX = this._offX;
+      const anteriorZ = this._offZ;
+
+      this._offX =
+        cos * anteriorX + sen * anteriorZ;
+
+      this._offZ =
+        -sen * anteriorX + cos * anteriorZ;
+    }
+
+    this.pivot.rotation.y += giro;
+    this.pivot.updateMatrixWorld(true);
+  }
+  iniciarAtaque(indice, camera) {
     this.alvosAtingidos.clear();
     const passo = this.meleeStates[indice];
     const acao = this.actions["Attack"];
@@ -498,6 +598,7 @@ export default class Personagem {
 
     this.passoMelee = indice;
     this.tempoAtaque = 0;
+    this.definirDirecaoGolpe(camera);
 
     this.proximoSolicitado = false;
     this.acertou = false; // novo golpe, pode acertar de novo
@@ -531,6 +632,8 @@ export default class Personagem {
     }
   }
   resetarAtaque() {
+    this.anguloAlvoGolpe = null;
+    this.tempoDirecionamentoGolpe = 0;
     this.alvosAtingidos.clear();
     this.passoMelee = -1;
     this.tempoAtaque = 0;
@@ -654,7 +757,8 @@ export default class Personagem {
       return;
     }
 
-    this.ataque(delta);
+    this.ataque(delta, camera);
+    this.atualizarDirecionamentoGolpe(delta);
     this.atualizarHitboxAtaque();
 
     if (this.passoMelee !== -1) {

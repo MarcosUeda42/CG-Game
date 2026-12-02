@@ -114,6 +114,7 @@ class Jogo {
       (roundAtual, roundFinal) => {
         this.mostrarAvisoRound(roundAtual, roundFinal);
       },
+      this.cenario.hitboxesParedes,
     );
 
     this.tempoDebugEstado = 0;

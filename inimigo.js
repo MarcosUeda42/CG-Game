@@ -63,7 +63,11 @@ export default class Inimigo {
 
     this.hitbox = new THREE.Box3();
     this.offsetHitbox = new THREE.Vector3(0, 0, 0);
-    this.tamanhoHitbox = new THREE.Vector3(0.6, 1.8, 0.6);
+    this.tamanhoHitbox = new THREE.Vector3(
+      MAGE_CONFIG.hitboxCorpo.largura,
+      MAGE_CONFIG.hitboxCorpo.altura,
+      MAGE_CONFIG.hitboxCorpo.profundidade,
+    );
 
     this.actions = {};
 
