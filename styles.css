@@ -128,7 +128,8 @@ body {
 
 #resume-button,
 #restart-button,
-#quit-button {
+#quit-button,
+#antialias-button {
   width: 220px;
   padding: 12px 0;
   font-size: 1.1rem;
@@ -145,15 +146,57 @@ body {
 
 #resume-button,
 #restart-button,
-#quit-button {
+#quit-button,
+#antialias-button {
   background-color: #4c87af;
   color: white;
 }
 #resume-button:hover,
 #restart-button:hover,
-#quit-button:hover {
+#quit-button:hover,
+#antialias-button:hover {
   background-color: #4562a0;
   transform: scale(1.05);
+}
+
+.pause-settings {
+  width: 220px;
+  margin: 20px auto;
+  padding: 12px 0 16px;
+  border-top: 1px solid #444;
+  border-bottom: 1px solid #444;
+}
+
+.pause-settings h3 {
+  margin: 0 0 12px;
+  font-size: 1rem;
+  font-weight: normal;
+  color: #ccc;
+}
+
+.sensitivity-control {
+  margin-top: 16px;
+  text-align: left;
+}
+
+.sensitivity-control label {
+  display: block;
+  font-size: 0.85rem;
+  margin-bottom: 8px;
+}
+
+#mouse-sensitivity {
+  width: 100%;
+  margin: 4px 0;
+  accent-color: #4c87af;
+  cursor: pointer;
+}
+
+.sensitivity-labels {
+  display: flex;
+  justify-content: space-between;
+  color: #aaa;
+  font-size: 0.75rem;
 }
 
 .hidden {

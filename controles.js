@@ -6,54 +6,96 @@ export default class Controles {
     this.deltaRoda = 0;
     this.movimentoMouseX = 0;
     this.movimentoMouseY = 0;
-    this.canvas = canvas;
+    this.canvas = null;
+    this.eventos = new AbortController();
+
+    this.aoClicarCanvas = () => {
+      this.capturarMouse();
+    };
 
     window.focus();
 
-    window.addEventListener("pointerdown", () => window.focus());
+    const ouvir = (alvo, tipo, callback) => {
+      alvo.addEventListener(tipo, callback, {
+        signal: this.eventos.signal,
+      });
+    };
 
-    window.addEventListener("keydown", (e) => {
+    ouvir(window, "pointerdown", () => window.focus());
+
+    ouvir(window, "keydown", (e) => {
       this.teclas[e.code] = true;
     });
-    window.addEventListener("keyup", (e) => {
+
+    ouvir(window, "keyup", (e) => {
       this.teclas[e.code] = false;
     });
-    window.addEventListener("mousedown", (e) => {
+
+    ouvir(window, "mousedown", (e) => {
       if (e.button === 0) this.mousePressionado = true;
       else if (e.button === 2) this.mouseDireitoPressionado = true;
     });
-    window.addEventListener("mouseup", (e) => {
+
+    ouvir(window, "mouseup", (e) => {
       if (e.button === 0) this.mousePressionado = false;
       else if (e.button === 2) this.mouseDireitoPressionado = false;
     });
-    window.addEventListener("contextmenu", (e) => e.preventDefault());
-    window.addEventListener("wheel", (e) => {
+
+    ouvir(window, "contextmenu", (e) => e.preventDefault());
+
+    ouvir(window, "wheel", (e) => {
       this.deltaRoda += e.deltaY;
     });
 
-    document.addEventListener("mousemove", (e) => {
+    ouvir(document, "mousemove", (e) => {
       if (document.pointerLockElement !== this.canvas) return;
 
       this.movimentoMouseX += e.movementX;
       this.movimentoMouseY += e.movementY;
     });
 
-    window.addEventListener("blur", () => {
+    ouvir(window, "blur", () => {
       this.teclas = {};
       this.mousePressionado = false;
       this.mouseDireitoPressionado = false;
     });
 
-    if (canvas) {
-      canvas.tabIndex = 0;
-      canvas.style.outline = "none";
-      canvas.focus();
-      canvas.addEventListener("click", () => {
-        if (document.pointerLockElement !== canvas) {
-          this.capturarMouse();
-        }
-      });
+    this.definirCanvas(canvas, true);
+  }
+  definirCanvas(canvas, focar = false) {
+    if (this.canvas) {
+      this.canvas.removeEventListener(
+        "click",
+        this.aoClicarCanvas,
+      );
     }
+
+    this.canvas = canvas;
+
+    if (!canvas) return;
+
+    canvas.tabIndex = 0;
+    canvas.style.outline = "none";
+
+    canvas.addEventListener(
+      "click",
+      this.aoClicarCanvas,
+    );
+
+    if (focar) {
+      canvas.focus();
+    }
+  }
+  destruir() {
+    this.eventos.abort();
+    this.definirCanvas(null);
+
+    this.teclas = {};
+    this.mousePressionado = false;
+    this.mouseDireitoPressionado = false;
+    this.deltaRoda = 0;
+    this.movimentoMouseX = 0;
+    this.movimentoMouseY = 0;
   }
   getMouseState() {
     return this.mousePressionado;
@@ -82,8 +124,17 @@ export default class Controles {
   }
 
   capturarMouse() {
-    if (this.canvas && document.pointerLockElement !== this.canvas) {
-      this.canvas.requestPointerLock();
+    if (!this.canvas) return;
+    if (document.pointerLockElement === this.canvas) return;
+
+    try {
+      const resultado = this.canvas.requestPointerLock();
+
+      resultado?.catch?.((erro) => {
+        console.warn("Falha ao capturar mouse:", erro);
+      });
+    } catch (erro) {
+      console.warn("Falha ao capturar mouse:", erro);
     }
   }
 

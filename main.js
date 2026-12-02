@@ -9,20 +9,64 @@ import UI from "./ui.js";
 import Pontuacao from "./pontuacao.js";
 import HistoricoPontuacao from "./historico_pontuacao.js";
 import { StrengthPowerUp, HealthPowerUp } from "./powerup.js";
-import { MAGE_CONFIG, POWERUP_CONFIG, SCENE_CONFIG } from "./config.js";
+import {
+  MAGE_CONFIG,
+  POWERUP_CONFIG,
+  SCENE_CONFIG,
+  CAMERA_CONFIG,
+} from "./config.js";
+
+function lerPreferencia(chave, padrao) {
+  try {
+    return localStorage.getItem(chave) ?? padrao;
+  } catch {
+    return padrao;
+  }
+}
+
+function salvarPreferencia(chave, valor) {
+  try {
+    localStorage.setItem(chave, String(valor));
+  } catch {
+    // A indisponibilidade do armazenamento não deve impedir o jogo.
+  }
+}
 
 // Inicialização das classes e loop de animação
 // Personagem importado do MIXAMO Paladin W + Crouched Walking https://www.mixamo.com/#/
 // Inimigo Maynard + Magic Attack 01 (não é mais usado)
 class Jogo {
-  constructor(historico) {
+  constructor(historico, aoReiniciar) {
+    this.aoReiniciar = aoReiniciar;
+    this.eventos = new AbortController();
+    this.animacaoId = null;
+    this.encerrado = false;
+    this.partidaIniciada = false;
+
     // inicializa a cena
     this.scene = new THREE.Scene();
     this.scene.background = new THREE.Color("midnightblue");
 
     // inicializa a camera e renderizador
     this.camera = new Camera();
-    this.renderer = new Renderer();
+
+    const sensibilidadeSalva = Number(
+      lerPreferencia("cg-game.sensibilidadeMouse", "100"),
+    );
+
+    this.sensibilidadePercentual =
+      Number.isFinite(sensibilidadeSalva)
+        ? THREE.MathUtils.clamp(sensibilidadeSalva, 50, 150)
+        : 100;
+
+    this.camera.sensibilidadeMouse =
+      CAMERA_CONFIG.sensibilidadeMouse *
+      (this.sensibilidadePercentual / 100);
+
+    const antialias =
+      lerPreferencia("cg-game.antialias", "true") !== "false";
+
+    this.renderer = new Renderer(antialias);
 
     // inicializa o cenario
     this.cenario = new Cenario(this.scene);
@@ -158,6 +202,50 @@ class Jogo {
         POWERUP_CONFIG.strength.duracao,
       ),
     ];
+  }
+  ouvir(alvo, tipo, callback) {
+    alvo.addEventListener(tipo, callback, {
+      signal: this.eventos.signal,
+    });
+  }
+  encerrar() {
+    if (this.encerrado) return;
+
+    this.encerrado = true;
+    this.pausado = true;
+    this.benchmark = null;
+
+    this.eventos.abort();
+
+    if (this.animacaoId !== null) {
+      cancelAnimationFrame(this.animacaoId);
+      this.animacaoId = null;
+    }
+
+    clearTimeout(this.avisoRoundTimer);
+    clearTimeout(this.avisoRoundFimTimer);
+
+    this.clock.stop();
+    this.personagem.clock.stop();
+
+    this.controles.liberarMouse();
+    this.controles.destruir();
+
+    this.removerInimigos();
+    this.powerups.length = 0;
+
+    this.personagem.mixer?.stopAllAction();
+
+    this.debugEstadoJogo?.remove();
+    this.avisoRound?.remove();
+
+    this.scene.clear();
+
+    const renderer = this.renderer.renderer;
+
+    renderer.dispose();
+    renderer.forceContextLoss();
+    renderer.domElement.remove();
   }
   formatarTempo(segundos) {
     const minutos = Math.floor(segundos / 60);
@@ -449,22 +537,24 @@ class Jogo {
     }
   }
   configurarGameOver() {
-    document
-      .getElementById("restart-death-button")
-      .addEventListener("click", () => {
-        sessionStorage.setItem("reiniciar", "1");
-        window.location.reload();
-      });
+    this.ouvir(
+      document.getElementById("restart-death-button"),
+      "click",
+      (evento) => this.aoReiniciar(evento),
+    );
 
-    document
-      .getElementById("gameover-quit-button")
-      .addEventListener("click", () => window.location.reload());
+    this.ouvir(
+      document.getElementById("gameover-quit-button"),
+      "click",
+      () => window.location.reload(),
+    );
   }
   configurarRestart() {
-    document.getElementById("restart-button").addEventListener("click", () => {
-      sessionStorage.setItem("reiniciar", "1");
-      window.location.reload();
-    });
+    this.ouvir(
+      document.getElementById("restart-button"),
+      "click",
+      (evento) => this.aoReiniciar(evento),
+    );
   }
   mostrarGameOver() {
     this.camera.modo = 1;
@@ -570,12 +660,13 @@ class Jogo {
       this.iniciarPartida();
     };
 
-    document.addEventListener(
+    this.ouvir(
+      document,
       "pointerlockchange",
       aoCapturarMouse,
     );
 
-    botao.addEventListener("click", () => {
+    this.ouvir(botao, "click", () => {
       this.controles.capturarMouse();
     });
   }
@@ -591,6 +682,12 @@ class Jogo {
 
     this.partidaIniciada = true;
     this.pausado = false;
+
+    this.gameOverEl.classList.remove("hidden");
+
+    this.ui.updatePlayerHealth();
+    this.ui.updatePlayerStamina();
+    this.ui.updateBuffForca();
 
     document.getElementById("loading-screen")
       .classList.add("hidden");
@@ -638,7 +735,79 @@ class Jogo {
     const pauseMenu = document.getElementById("pause-menu");
     const resumeButton = document.getElementById("resume-button");
     const quitButton = document.getElementById("quit-button");
-    const canvas = this.renderer.getDOMElement();
+
+    const antialiasButton =
+      document.getElementById("antialias-button");
+
+    const sensitivitySlider =
+      document.getElementById("mouse-sensitivity");
+
+    const sensitivityValue =
+      document.getElementById("mouse-sensitivity-value");
+
+    const atualizarBotaoAntialias = () => {
+      const ativo = this.renderer.antialias;
+
+      antialiasButton.textContent =
+        `Antialiasing: ${ativo ? "Ativado" : "Desativado"}`;
+
+      antialiasButton.setAttribute(
+        "aria-pressed",
+        String(ativo),
+      );
+    };
+
+    atualizarBotaoAntialias();
+
+    sensitivitySlider.value = this.sensibilidadePercentual;
+
+    sensitivityValue.textContent =
+      `${this.sensibilidadePercentual}%`;
+
+    this.ouvir(antialiasButton, "click", () => {
+      if (!this.pausado || this.gameOver) return;
+
+      const ativo = !this.renderer.antialias;
+
+      try {
+        const novoCanvas = this.renderer.alterarAntialias(
+          ativo,
+          this.scene,
+          this.camera.camera,
+        );
+
+        this.controles.definirCanvas(novoCanvas);
+
+        salvarPreferencia(
+          "cg-game.antialias",
+          this.renderer.antialias,
+        );
+      } catch (erro) {
+        console.warn(
+          "Não foi possível alterar o antialiasing:",
+          erro,
+        );
+      }
+
+      atualizarBotaoAntialias();
+    });
+
+    this.ouvir(sensitivitySlider, "input", () => {
+      this.sensibilidadePercentual =
+        Number(sensitivitySlider.value);
+
+      this.camera.sensibilidadeMouse =
+        CAMERA_CONFIG.sensibilidadeMouse *
+        (this.sensibilidadePercentual / 100);
+
+      sensitivityValue.textContent =
+        `${this.sensibilidadePercentual}%`;
+
+      salvarPreferencia(
+        "cg-game.sensibilidadeMouse",
+        this.sensibilidadePercentual,
+      );
+    });
 
     const pausar = () => {
       if (this.gameOver || this.pausado) return;
@@ -653,8 +822,10 @@ class Jogo {
       this.controles.capturarMouse();
     };
 
-    document.addEventListener("pointerlockchange", () => {
-      const mouseCapturado = document.pointerLockElement === canvas;
+    this.ouvir(document, "pointerlockchange", () => {
+      const mouseCapturado =
+        document.pointerLockElement ===
+        this.renderer.getDOMElement();
 
       if (!mouseCapturado) {
         if (!this.gameOver) {
@@ -668,7 +839,7 @@ class Jogo {
       }
     });
 
-    window.addEventListener("keyup", (e) => {
+    this.ouvir(window, "keyup", (e) => {
       const titleScreen = document.getElementById("title-screen");
       const jogoRodando = titleScreen.classList.contains("hidden");
 
@@ -679,17 +850,19 @@ class Jogo {
       }
     });
 
-    resumeButton.addEventListener("click", () => {
+    this.ouvir(resumeButton, "click", () => {
       tentarRetomar();
     });
 
-    quitButton.addEventListener("click", () => {
+    this.ouvir(quitButton, "click", () => {
       window.location.reload();
     });
   }
 
   animar = () => {
-    requestAnimationFrame(this.animar);
+    if (this.encerrado) return;
+
+    this.animacaoId = requestAnimationFrame(this.animar);
 
     if (this.pausado) {
       this.clock.getDelta();
@@ -842,10 +1015,55 @@ window.addEventListener("DOMContentLoaded", () => {
   };
 
   let iniciandoJogo = false;
+  let jogoAtual = null;
+
+  const reiniciarJogo = (evento) => {
+    if (iniciandoJogo || !jogoAtual) return;
+
+    jogoAtual.encerrar();
+    jogoAtual = null;
+
+    iniciarJogo(evento);
+  };
 
   const iniciarJogo = async (evento) => {
     if (iniciandoJogo) return;
     iniciandoJogo = true;
+
+    document.getElementById("pause-menu")
+      .classList.add("hidden");
+
+    const gameOver = document.getElementById("game-over");
+
+    gameOver.classList.remove("visivel");
+    gameOver.classList.add("hidden");
+
+    for (const id of [
+      "health-bar",
+      "stamina-bar",
+      "score",
+      "buff-forca",
+    ]) {
+      document.getElementById(id).classList.add("hidden");
+    }
+
+    document.getElementById("loading-title").textContent =
+      "Carregando";
+
+    document.getElementById("loading-status").textContent =
+      "Preparando a arena...";
+
+    document.getElementById("loading-bar")
+      .classList.remove("hidden");
+
+    document.getElementById("loading-fill").style.width = "0%";
+
+    const botaoCarregamento =
+      document.getElementById("loading-start-button");
+
+    botaoCarregamento.textContent = "Iniciar partida";
+    botaoCarregamento.onclick = null;
+    botaoCarregamento.classList.add("hidden");
 
     titleScreen.classList.add("hidden");
 
@@ -857,7 +1075,8 @@ window.addEventListener("DOMContentLoaded", () => {
     const inicioCarregamento = performance.now();
 
     try {
-      const jogo = new Jogo(historico);
+      const jogo = new Jogo(historico, reiniciarJogo);
+      jogoAtual = jogo;
 
       if (evento?.isTrusted) {
         jogo.controles.capturarMouse();
@@ -902,6 +1121,8 @@ window.addEventListener("DOMContentLoaded", () => {
       botao.classList.remove("hidden");
 
       botao.onclick = () => window.location.reload();
+    } finally {
+      iniciandoJogo = false;
     }
   };
 
@@ -918,8 +1139,4 @@ window.addEventListener("DOMContentLoaded", () => {
     titleScreen.classList.remove("hidden");
   });
 
-  if (sessionStorage.getItem("reiniciar")) {
-    sessionStorage.removeItem("reiniciar");
-    iniciarJogo();
-  }
 });
