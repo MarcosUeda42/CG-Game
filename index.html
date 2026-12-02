@@ -21,6 +21,7 @@
         <p>Scroll - Zoom da câmera</p>
         <p>C - Trocar de câmera</p>
         <p>Q/E - Girar câmera</p>
+        <p>T (segurar) - Modo Debug</p>
         <p>Esc - Pausar</p>
       </div>
     </div>
@@ -31,10 +32,51 @@
         <button id="history-back-button">Voltar</button>
       </div>
     </div>
+    <div id="loading-screen" class="hidden">
+      <h1 id="loading-title">Carregando</h1>
+      <p id="loading-status">Preparando a arena...</p>
+      <div id="loading-bar">
+        <div id="loading-fill"></div>
+      </div>
+      <button id="loading-start-button" class="hidden">
+        Iniciar partida
+      </button>
+    </div>
     <div id="pause-menu" class="hidden">
       <div class="pause-content">
         <h2>Jogo Pausado</h2>
         <button id="resume-button">Continuar</button>
+
+        <div class="pause-settings">
+          <h3>Configurações</h3>
+
+          <button id="antialias-button" aria-pressed="true">
+            Antialiasing: Ativado
+          </button>
+
+          <div class="sensitivity-control">
+            <label for="mouse-sensitivity">
+              Sensibilidade do mouse:
+              <span id="mouse-sensitivity-value">100%</span>
+            </label>
+
+            <input
+              id="mouse-sensitivity"
+              type="range"
+              min="50"
+              max="150"
+              step="5"
+              value="100"
+            />
+
+            <div class="sensitivity-labels">
+              <span>50%</span>
+              <span>100%</span>
+              <span>150%</span>
+            </div>
+          </div>
+        </div>
+
         <button id="restart-button">Reiniciar</button>
         <button id="quit-button">Voltar ao Título</button>
       </div>

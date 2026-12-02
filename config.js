@@ -15,8 +15,16 @@ export const PLAYER_CONFIG = {
     velocidadeBase: 1,
     multiplicadorPreparacao: 2.6,
     cooldownCombo: 0.2,
-    duracaoDanoFallback: 0.5,
+    duracaoAnimacaoDano: 0.3,
+    duracaoTransicaoDano: 0.05,
+    duracaoDanoFallback: 0.3,
     duracaoTransicaoAtaque: 0.05,
+    direcionamento: {
+      ativo: true,
+      anguloMaximoPorGolpe: 70,
+      velocidadeGiro: 270,
+      atrasoInicial: 0.02,
+    },
     golpes: [
       {
         dano: 40,
@@ -72,7 +80,7 @@ export const PLAYER_CONFIG = {
   },
 
   defesa: {
-    atraso: 0.1,
+    atraso: 0.15,
     custoBloqueio: 20,
 
     hitbox: {
@@ -84,14 +92,16 @@ export const PLAYER_CONFIG = {
     },
   },
 
-  knockback: {
-    forca: 5,
-    atrito: 8,
-  },
 };
 
 export const MAGE_CONFIG = {
   healthMax: 100,
+
+  hitboxCorpo: {
+    largura: 0.6,
+    altura: 1.8,
+    profundidade: 0.6,
+  },
 
   movimento: {
     velocidade: 2.5,
@@ -109,11 +119,6 @@ export const MAGE_CONFIG = {
     duracaoDanoFallback: 0.6,
     atrasoProjecao: 300,
     desvioMaximo: 0.1,
-  },
-
-  knockback: {
-    forca: 6,
-    atrito: 8,
   },
 
   recompensa: 100,
@@ -178,11 +183,6 @@ export const TANK_CONFIG = {
     alturaCentro: 1.05,
   },
 
-  knockback: {
-    forca: 2.5,
-    atrito: 8,
-  },
-
   recompensa: 200,
 
   animacoes: {
@@ -199,6 +199,14 @@ export const TANK_CONFIG = {
 export const SPAWN_CONFIG = {
   areaMetade: 25,
 
+  validacao: {
+    distanciaMinimaJogador: 5,
+    margemObstaculo: 0.25,
+    margemInimigos: 0.3,
+    maxTentativas: 32,
+    intervaloNovaTentativa: 0.5,
+  },
+
   limiteTotal: {
     inicial: 3,
     maximo: 10,
@@ -208,18 +216,22 @@ export const SPAWN_CONFIG = {
 
   mago: {
     intervaloInicial: 8,
+    reducaoPorRound: 0.5,
+    intervaloMinimo: 4,
     limiteSimultaneo: 6,
   },
 
   tank: {
     intervaloInicial: 10,
+    reducaoPorRound: 0.5,
+    intervaloMinimo: 5,
     limiteSimultaneo: 4,
   },
 };
 
 export const POWERUP_CONFIG = {
-  chanceHealth: 0.1,
-  chanceStrength: 0.1,
+  chanceHealth: 0.15,
+  chanceStrength: 0.15,
 
   health: {
     cura: 20,
@@ -239,6 +251,29 @@ export const CAMERA_CONFIG = {
   sensibilidadeZoom: 0.001,
 };
 
+export const DEBUG_CONFIG = {
+  tecla: "KeyT",
+  camada: 1,
+};
+
 export const SCENE_CONFIG = {
   instancing: true,
+  warmup: true,
+
+  ceuNoturno: {
+    ativo: true,
+    textura: "./texturas/night_2k.png",
+    intensidade: 0.2,
+  },
+
+  iluminacao: {
+    ambiente: 0.12,
+    lua: 1.25,
+    tocha: 40,
+  },
+
+  benchmark: {
+    automatico: true,
+    duracao: 120,
+  },
 };

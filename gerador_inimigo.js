@@ -9,12 +9,15 @@ export default class GeradorInimigo {
     aoInimigoMorrer = null,
     aoTankAtacar = null,
     aoMudarRound = null,
+    hitboxesParedes = [],
   ) {
     this.scene = scene;
+    this.hitboxesParedes = hitboxesParedes;
     this.aoInimigoMorrer = aoInimigoMorrer;
     this.aoTankAtacar = aoTankAtacar;
     this.aoMudarRound = aoMudarRound;
     this.inimigos = [];
+    this.aoMedirSpawn = null;
     this.poolTanks = [];
     this.poolTanksPronta = false;
     this.tempoTotal = 0;
@@ -34,14 +37,13 @@ export default class GeradorInimigo {
       ) + 1;
     this.ativo = true;
     this.particulas = new Particulas(scene, 600);
-    Inimigo.preload("./inimigo/model.glb").catch((erro) => {
-      console.error("Erro ao pré-carregar inimigo:", erro);
-    });
-    InimigoTank.preload("./tank/model_fixed.glb")
-      .then(() => this.prepararPoolTanks())
-      .catch((erro) => {
-        console.error("Erro ao pré-carregar Tank:", erro);
-      });
+    this.promessaCarregamento = Promise.all([
+      Inimigo.preload("./inimigo/model.glb"),
+
+      InimigoTank.preload("./tank/model_fixed.glb").then(() =>
+        this.prepararPoolTanks(),
+      ),
+    ]);
   }
   prepararPoolTanks() {
     const quantidade = SPAWN_CONFIG.tank.limiteSimultaneo;
@@ -74,13 +76,15 @@ export default class GeradorInimigo {
       this.poolTanks.push(tank);
     }
 
-    Promise.all(promessas)
-      .then(() => {
-        this.poolTanksPronta = true;
-      })
-      .catch((erro) => {
-        console.error("Erro ao preparar pool de Tanks:", erro);
-      });
+    return Promise.all(promessas).then(() => {
+      if (
+        this.poolTanks.some((tank) => !tank.inimigo || !tank.mixer)
+      ) {
+        throw new Error("Falha ao preparar o pool dos Orcs.");
+      }
+
+      this.poolTanksPronta = true;
+    });
   }
   atualizar(delta, posJogador, listaProjeteis) {
     if (!this.ativo) return;
@@ -106,8 +110,15 @@ export default class GeradorInimigo {
         this.podeGerarMaisInimigos() &&
         quantidadeTanks < SPAWN_CONFIG.tank.limiteSimultaneo
       ) {
-        this.gerarTank();
-        this.tempoUltimoTank = 0;
+        const gerado = this.gerarTank(posJogador);
+
+        this.tempoUltimoTank = gerado
+          ? 0
+          : Math.max(
+              0,
+              this.intervaloTank -
+                SPAWN_CONFIG.validacao.intervaloNovaTentativa,
+            );
       }
     }
 
@@ -116,8 +127,15 @@ export default class GeradorInimigo {
         this.podeGerarMaisInimigos() &&
         quantidadeMagos < SPAWN_CONFIG.mago.limiteSimultaneo
       ) {
-        this.gerarMago();
-        this.tempoUltimoMago = 0;
+        const gerado = this.gerarMago(posJogador);
+
+        this.tempoUltimoMago = gerado
+          ? 0
+          : Math.max(
+              0,
+              this.intervaloMago -
+                SPAWN_CONFIG.validacao.intervaloNovaTentativa,
+            );
       }
     }
 
@@ -157,6 +175,19 @@ export default class GeradorInimigo {
     if (this.limiteTotalAtual > limiteAnterior) {
       this.roundAtual = Math.min(this.roundAtual + 1, this.roundFinal);
       this.tempoRoundAtual = 0;
+      this.intervaloMago = Math.max(
+        SPAWN_CONFIG.mago.intervaloMinimo,
+        SPAWN_CONFIG.mago.intervaloInicial -
+          (this.roundAtual - 1) *
+            SPAWN_CONFIG.mago.reducaoPorRound,
+      );
+
+      this.intervaloTank = Math.max(
+        SPAWN_CONFIG.tank.intervaloMinimo,
+        SPAWN_CONFIG.tank.intervaloInicial -
+          (this.roundAtual - 1) *
+            SPAWN_CONFIG.tank.reducaoPorRound,
+      );
 
       if (typeof this.aoMudarRound === "function") {
         this.aoMudarRound(this.roundAtual, this.roundFinal);
@@ -183,19 +214,131 @@ export default class GeradorInimigo {
   podeGerarMaisInimigos() {
     return this.inimigos.length < this.limiteTotalAtual;
   }
-  gerarPosicaoSpawn() {
-    return {
-      x:
-        Math.random() * (SPAWN_CONFIG.areaMetade * 2) - SPAWN_CONFIG.areaMetade,
+  gerarPosicaoSpawn(tipo, posJogador) {
+    const cfg = SPAWN_CONFIG.validacao;
 
-      z:
-        Math.random() * (SPAWN_CONFIG.areaMetade * 2) - SPAWN_CONFIG.areaMetade,
-    };
+    const hitbox =
+      tipo === "tank"
+        ? TANK_CONFIG.hitboxCorpo
+        : MAGE_CONFIG.hitboxCorpo;
+
+    const metadeX = hitbox.largura * 0.5;
+    const metadeZ = hitbox.profundidade * 0.5;
+
+    const limiteX =
+      SPAWN_CONFIG.areaMetade -
+      metadeX -
+      cfg.margemObstaculo;
+
+    const limiteZ =
+      SPAWN_CONFIG.areaMetade -
+      metadeZ -
+      cfg.margemObstaculo;
+
+    if (limiteX <= 0 || limiteZ <= 0) return null;
+
+    const distanciaMinima2 =
+      cfg.distanciaMinimaJogador *
+      cfg.distanciaMinimaJogador;
+
+    // Captura as posições dos inimigos existentes.
+    // Inclui Magos cujo modelo ainda esteja carregando.
+    const ocupados = [];
+
+    for (const inimigo of this.inimigos) {
+      if (inimigo.removido || inimigo.ativo === false) {
+        continue;
+      }
+
+      const posicao = inimigo.getPosition();
+
+      const corpo =
+        inimigo.tipo === "tank"
+          ? TANK_CONFIG.hitboxCorpo
+          : MAGE_CONFIG.hitboxCorpo;
+
+      ocupados.push({
+        x: posicao.x,
+        z: posicao.z,
+        metadeX: corpo.largura * 0.5,
+        metadeZ: corpo.profundidade * 0.5,
+      });
+    }
+
+    for (
+      let tentativa = 0;
+      tentativa < cfg.maxTentativas;
+      tentativa++
+    ) {
+      const x = Math.random() * 2 * limiteX - limiteX;
+      const z = Math.random() * 2 * limiteZ - limiteZ;
+
+      // Distância mínima em relação ao jogador.
+      const dx = x - posJogador.x;
+      const dz = z - posJogador.z;
+
+      if (dx * dx + dz * dz < distanciaMinima2) {
+        continue;
+      }
+
+      // Área ocupada pelo inimigo, incluindo margem.
+      const minX = x - metadeX - cfg.margemObstaculo;
+      const maxX = x + metadeX + cfg.margemObstaculo;
+
+      const minZ = z - metadeZ - cfg.margemObstaculo;
+      const maxZ = z + metadeZ + cfg.margemObstaculo;
+
+      // Verifica paredes e troncos no plano XZ.
+      const colideComObstaculo =
+        this.hitboxesParedes.some((parede) => {
+          return (
+            minX <= parede.max.x &&
+            maxX >= parede.min.x &&
+            minZ <= parede.max.z &&
+            maxZ >= parede.min.z
+          );
+        });
+
+      if (colideComObstaculo) continue;
+
+      // Impede sobreposição com outros inimigos.
+      const colideComInimigo = ocupados.some(
+        (outro) => {
+          const distanciaX = Math.abs(x - outro.x);
+          const distanciaZ = Math.abs(z - outro.z);
+
+          return (
+            distanciaX <=
+              metadeX +
+                outro.metadeX +
+                cfg.margemInimigos &&
+            distanciaZ <=
+              metadeZ +
+                outro.metadeZ +
+                cfg.margemInimigos
+          );
+        },
+      );
+
+      if (colideComInimigo) continue;
+
+      return { x, z };
+    }
+
+    // Nenhuma posição válida foi encontrada.
+    return null;
   }
-  gerarMago() {
-    if (!this.podeGerarMaisInimigos()) return;
+  gerarMago(posJogador) {
+    if (!this.podeGerarMaisInimigos()) return false;
 
-    const posicao = this.gerarPosicaoSpawn();
+    const posicao = this.gerarPosicaoSpawn(
+      "mago",
+      posJogador,
+    );
+
+    if (!posicao) return false;
+
+    const inicioConstrucao = performance.now();
     const novoInimigo = new Inimigo(
       "./inimigo/model.glb",
       this.scene,
@@ -208,20 +351,47 @@ export default class GeradorInimigo {
       this.particulas,
     );
 
+    this.aoMedirSpawn?.(
+      "Mago: construtor",
+      inicioConstrucao,
+      performance.now(),
+    );
+
+    novoInimigo.aoMedirSpawn = this.aoMedirSpawn;
     novoInimigo.carregar();
     this.inimigos.push(novoInimigo);
+
+    return true;
   }
-  gerarTank() {
-    if (!this.poolTanksPronta || !this.podeGerarMaisInimigos()) {
-      return;
+  gerarTank(posJogador) {
+    if (
+      !this.poolTanksPronta ||
+      !this.podeGerarMaisInimigos() ||
+      this.poolTanks.length === 0
+    ) {
+      return false;
     }
 
-    const tank = this.poolTanks.pop();
-    if (!tank) return;
+    const posicao = this.gerarPosicaoSpawn(
+      "tank",
+      posJogador,
+    );
 
-    const posicao = this.gerarPosicaoSpawn();
+    if (!posicao) return false;
+
+    const tank = this.poolTanks.pop();
+    const inicioAtivacao = performance.now();
+
     tank.ativar(posicao.x, 0, posicao.z);
     this.inimigos.push(tank);
+
+    this.aoMedirSpawn?.(
+      "Orc: ativacao do pool",
+      inicioAtivacao,
+      performance.now(),
+    );
+
+    return true;
   }
   setIntervaloMago(valor) {
     if (valor <= 0) return;

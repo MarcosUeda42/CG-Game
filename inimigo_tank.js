@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import * as SkeletonUtils from "three/addons/utils/SkeletonUtils.js";
-import { TANK_CONFIG } from "./config.js";
+import { TANK_CONFIG, DEBUG_CONFIG } from "./config.js";
 
 const loaderModeloTank = new GLTFLoader();
 const cacheModelosTank = new Map();
@@ -100,10 +100,6 @@ export default class InimigoTank {
     this.anguloAtaque = 0;
     this.tempoDesdeUltimoAtaque = Math.random() * TANK_CONFIG.ataque.cooldown;
 
-    this.knockbackVel = new THREE.Vector3();
-    this.forcaKnockback = TANK_CONFIG.knockback.forca;
-    this.atritoKnockback = TANK_CONFIG.knockback.atrito;
-
     this.hitbox = new THREE.Box3();
     this.hitboxAtaque = new THREE.Box3();
     this._tmpDirecao = new THREE.Vector3();
@@ -193,6 +189,10 @@ export default class InimigoTank {
           0x00ffff,
         );
         this.hitboxAtaqueHelper.visible = false;
+
+        this.helper.layers.set(DEBUG_CONFIG.camada);
+        this.hitboxAtaqueHelper.layers.set(DEBUG_CONFIG.camada);
+
         this.scene.add(this.helper);
         this.scene.add(this.hitboxAtaqueHelper);
 
@@ -283,8 +283,6 @@ export default class InimigoTank {
         if (this.tempoDano <= 0) this.terminarDano();
       }
 
-      this.pivot.position.addScaledVector(this.knockbackVel, delta);
-      this.knockbackVel.multiplyScalar(Math.exp(-this.atritoKnockback * delta));
       this.atualizarHitbox();
       this.atualizarBarraVida();
       return;
@@ -618,7 +616,6 @@ export default class InimigoTank {
     if (typeof this.aoAtacar === "function") {
       const acertou = this.aoAtacar(
         this.hitboxAtaque,
-        this.getPosition(),
         TANK_CONFIG.ataque.dano,
       );
 
@@ -642,7 +639,7 @@ export default class InimigoTank {
     this.mudarAnimacao(TANK_CONFIG.animacoes.idle);
   }
 
-  dano(valor, origem = null) {
+  dano(valor) {
     if (!this.ativo || this.health <= 0 || this.removido) {
       return false;
     }
@@ -670,13 +667,6 @@ export default class InimigoTank {
 
     this.damageMode = true;
 
-    if (origem && this.pivot) {
-      this.knockbackVel.subVectors(this.pivot.position, origem).setY(0);
-      if (this.knockbackVel.lengthSq() > 0.0001)
-        this.knockbackVel.normalize().multiplyScalar(this.forcaKnockback);
-      else this.knockbackVel.set(0, 0, 0);
-    }
-
     if (this.actions[TANK_CONFIG.animacoes.damage]) {
       this.mudarAnimacao(TANK_CONFIG.animacoes.damage);
       const acaoDano = this.actions[TANK_CONFIG.animacoes.damage];
@@ -699,7 +689,6 @@ export default class InimigoTank {
 
   terminarDano() {
     this.damageMode = false;
-    this.knockbackVel.set(0, 0, 0);
     this.tempoRecuperacaoAposDano = TANK_CONFIG.ataque.recuperacaoAposDano;
     this.mudarAnimacao(TANK_CONFIG.animacoes.idle);
   }
@@ -750,7 +739,6 @@ export default class InimigoTank {
     this.tempoRecuperacaoAposDano = 0;
     this.tempoDano = 0;
 
-    this.knockbackVel.set(0, 0, 0);
     this.direcaoAtaque.set(0, 0, 1);
     this.anguloAtaque = 0;
     this.morteContabilizada = false;
@@ -795,8 +783,6 @@ export default class InimigoTank {
     this.attackMode = false;
     this.damageMode = false;
     this.resetarPreparacaoAtaque();
-    this.knockbackVel.set(0, 0, 0);
-
     this.hitbox.makeEmpty();
     this.hitboxAtaque.makeEmpty();
 

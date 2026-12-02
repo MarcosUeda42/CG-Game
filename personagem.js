@@ -1,7 +1,11 @@
 import * as THREE from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { OBB } from "three/addons/math/OBB.js";
-import { PLAYER_CONFIG, POWERUP_CONFIG } from "./config.js";
+import {
+  PLAYER_CONFIG,
+  POWERUP_CONFIG,
+  DEBUG_CONFIG,
+} from "./config.js";
 
 export default class Personagem {
   constructor(
@@ -32,13 +36,9 @@ export default class Personagem {
     this.damageMode = false;
     this.morto = false;
     this.tempoDano = 0;
-    this.knockbackVel = new THREE.Vector3();
-    this.forcaKnockback = PLAYER_CONFIG.knockback.forca;
-    this.atritoKnockback = PLAYER_CONFIG.knockback.atrito;
     this.aoMudarVida = null;
     this.multiplicadorDano = 1;
-    this.tempoBuffForca = 0;
-    this.duracaoBuffForca = 0;
+    this.buffsForca = [];
 
     this.stamina = PLAYER_CONFIG.stamina.maxima;
     this.staminaMax = PLAYER_CONFIG.stamina.maxima;
@@ -49,6 +49,8 @@ export default class Personagem {
     this.defendendo = false;
     this.defesaAtiva = false;
     this.tempoDefesa = 0;
+    this.anguloInicialDefesa = 0;
+    this.diferencaAngularDefesa = 0;
     this.aoBloquear = null;
     this.hitboxDefesa = new OBB(
       new THREE.Vector3(),
@@ -76,6 +78,8 @@ export default class Personagem {
     this.tempoRecarga = 0;
     this.passoMelee = -1;
     this.velocidadeGiro = PLAYER_CONFIG.movimento.velocidadeGiro;
+    this.anguloAlvoGolpe = null;
+    this.tempoDirecionamentoGolpe = 0;
 
     this.hitbox = new THREE.Box3();
     this.hitboxHelper = null;
@@ -112,7 +116,6 @@ export default class Personagem {
     this._tmpMetadeHitbox = new THREE.Vector3();
     this._tmpCentroAtaque = new THREE.Vector3();
     this._tmpTamanhoAtaque = new THREE.Vector3();
-    this._tmpPosicaoDanoAnterior = new THREE.Vector3();
 
     this.correndo = false;
     this.fatorCorrida = 1;
@@ -120,7 +123,7 @@ export default class Personagem {
     this.resetarAtaque();
   }
   carregar() {
-    this.loader.load(this.url, (gltf) => {
+    return this.loader.loadAsync(this.url).then((gltf) => {
       this.pivot = new THREE.Group();
       this.scene.add(this.pivot);
 
@@ -140,9 +143,11 @@ export default class Personagem {
       this._wR = new THREE.Vector3();
 
       const helper = new THREE.AxesHelper(2);
+      helper.layers.set(DEBUG_CONFIG.camada);
       this.pivot.add(helper);
 
       this.hitboxHelper = new THREE.Box3Helper(this.hitbox, 0xff0000);
+      this.hitboxHelper.layers.set(DEBUG_CONFIG.camada);
       this.scene.add(this.hitboxHelper);
 
       this.hitboxAtaqueHelper = new THREE.Box3Helper(
@@ -150,6 +155,7 @@ export default class Personagem {
         0xffff00,
       );
       this.hitboxAtaqueHelper.visible = false;
+      this.hitboxAtaqueHelper.layers.set(DEBUG_CONFIG.camada);
       this.scene.add(this.hitboxAtaqueHelper);
 
       this.hitboxDefesaHelper = new THREE.Mesh(
@@ -163,6 +169,7 @@ export default class Personagem {
 
       this.hitboxDefesaHelper.visible = false;
       this.hitboxDefesaHelper.renderOrder = 1000;
+      this.hitboxDefesaHelper.layers.set(DEBUG_CONFIG.camada);
       this.scene.add(this.hitboxDefesaHelper);
 
       this.mixer = new THREE.AnimationMixer(this.personagem);
@@ -198,7 +205,7 @@ export default class Personagem {
       });
     });
   }
-  dano(valor, origem = null) {
+  dano(valor) {
     if (this.morto || this.damageMode || !this.personagem) return false;
 
     this.defendendo = false;
@@ -218,16 +225,11 @@ export default class Personagem {
 
     this.damageMode = true;
 
-    this.knockbackVel.set(0, 0, 0);
-    if (origem) {
-      this.knockbackVel.subVectors(this.pivot.position, origem).setY(0);
-
-      if (this.knockbackVel.lengthSq() > 0.0001)
-        this.knockbackVel.normalize().multiplyScalar(this.forcaKnockback);
-      else this.knockbackVel.set(0, 0, 0);
-    }
-
-    if (this.actions["Damage"]) this.mudarAnimacao("Damage");
+    if (this.actions["Damage"])
+      this.mudarAnimacao(
+        "Damage",
+        PLAYER_CONFIG.ataque.duracaoTransicaoDano,
+      );
     else {
       this.tempoDano = PLAYER_CONFIG.ataque.duracaoDanoFallback;
       this.mudarAnimacao("Idle"); // evita continuar tocando o ataque durante o stun
@@ -236,44 +238,67 @@ export default class Personagem {
     return true;
   }
   aplicarBuffForca(multiplicador, duracao) {
-    if (this.tempoBuffForca > 0 && this.multiplicadorDano > 1) {
-      this.multiplicadorDano = Math.min(
-        this.multiplicadorDano + multiplicador,
-        POWERUP_CONFIG.strength.multiplicadorMaximo,
-      );
-    } else {
-      this.multiplicadorDano = multiplicador;
-    }
+    if (duracao <= 0 || multiplicador <= 0) return;
 
-    this.tempoBuffForca = duracao;
-    this.duracaoBuffForca = duracao;
+    this.buffsForca.push({
+      multiplicador,
+      duracao,
+      restante: duracao,
+    });
+
+    this.buffsForca.sort(
+      (a, b) => a.restante - b.restante,
+    );
+
+    this.atualizarMultiplicadorDano();
   }
   atualizarBuffs(delta) {
-    if (this.tempoBuffForca <= 0) return;
+    if (this.buffsForca.length === 0) return;
 
-    this.tempoBuffForca -= delta;
-    if (this.tempoBuffForca <= 0) {
-      this.tempoBuffForca = 0;
-      this.duracaoBuffForca = 0;
-      this.multiplicadorDano = 1;
+    for (const buff of this.buffsForca) {
+      buff.restante -= delta;
+    }
+
+    const quantidadeAnterior = this.buffsForca.length;
+
+    this.buffsForca = this.buffsForca.filter(
+      (buff) => buff.restante > 0,
+    );
+
+    if (this.buffsForca.length !== quantidadeAnterior) {
+      this.atualizarMultiplicadorDano();
     }
   }
+  atualizarMultiplicadorDano() {
+    if (this.buffsForca.length === 0) {
+      this.multiplicadorDano = 1;
+      return;
+    }
+
+    const total = this.buffsForca.reduce(
+      (soma, buff) => soma + buff.multiplicador,
+      0,
+    );
+
+    this.multiplicadorDano = Math.min(
+      total,
+      POWERUP_CONFIG.strength.multiplicadorMaximo,
+    );
+  }
   getTempoBuffForca() {
-    return this.tempoBuffForca;
+    return this.buffsForca[0]?.restante ?? 0;
   }
   getDuracaoBuffForca() {
-    return this.duracaoBuffForca;
+    return this.buffsForca[0]?.duracao ?? 0;
   }
   getMultiplicadorDano() {
     return this.multiplicadorDano;
   }
   iniciarMorte() {
-    this.tempoBuffForca = 0;
-    this.duracaoBuffForca = 0;
+    this.buffsForca.length = 0;
     this.multiplicadorDano = 1;
     this.morto = true;
     this.damageMode = false;
-    this.knockbackVel.set(0, 0, 0);
     this.esconderHitboxDefesa();
     this.defendendo = false;
 
@@ -282,33 +307,17 @@ export default class Personagem {
   }
   terminarDano() {
     this.damageMode = false;
-    this.knockbackVel.set(0, 0, 0);
     this.mudarAnimacao("Idle");
   }
   atualizarDano(delta) {
-    const anterior = this._tmpPosicaoDanoAnterior.copy(this.pivot.position);
-
-    this.pivot.position.addScaledVector(this.knockbackVel, delta);
-    this.knockbackVel.multiplyScalar(Math.exp(-this.atritoKnockback * delta));
-
-    // não deixa o empurrão atravessar as paredes
     this.atualizarHitbox();
-    for (const parede of this.cenario.hitboxesParedes) {
-      if (this.hitbox.intersectsBox(parede)) {
-        this.pivot.position.copy(anterior);
-        this.pivot.updateMatrixWorld(true);
-        this.knockbackVel.set(0, 0, 0);
-        this.atualizarHitbox();
-        break;
-      }
-    }
 
     if (!this.actions["Damage"]) {
       this.tempoDano -= delta;
       if (this.tempoDano <= 0) this.terminarDano();
     }
   }
-  ataque(delta) {
+  ataque(delta, camera) {
     if (this.tempoRecarga > 0) this.tempoRecarga -= delta;
 
     if (this.passoMelee === -1) {
@@ -317,7 +326,7 @@ export default class Personagem {
         this.tempoRecarga <= 0 &&
         !this.defendendo
       )
-        this.iniciarAtaque(0);
+        this.iniciarAtaque(0, camera);
       return;
     }
 
@@ -349,11 +358,13 @@ export default class Personagem {
       const temProximo = this.passoMelee + 1 < this.meleeStates.length;
 
       if (this.proximoSolicitado && temProximo)
-        this.iniciarAtaque(this.passoMelee + 1);
+        this.iniciarAtaque(this.passoMelee + 1, camera);
       else this.resetarAtaque();
     }
   }
-  atualizarDefesa(delta) {
+  atualizarDefesa(delta, camera) {
+    const estavaDefendendo = this.defendendo;
+
     this.defendendo = this.controles.getRightMouseState();
 
     if (!this.defendendo) {
@@ -362,8 +373,51 @@ export default class Personagem {
       return;
     }
 
-    this.tempoDefesa += delta;
-    this.defesaAtiva = this.tempoDefesa >= PLAYER_CONFIG.defesa.atraso;
+    if (!estavaDefendendo) {
+      this.tempoDefesa = 0;
+
+      this.anguloInicialDefesa = this.pivot.rotation.y;
+
+      const anguloCamera = camera.angulo + Math.PI;
+
+      const diferenca =
+        anguloCamera - this.anguloInicialDefesa;
+
+      // Seleciona o menor caminho angular.
+      this.diferencaAngularDefesa = Math.atan2(
+        Math.sin(diferenca),
+        Math.cos(diferenca),
+      );
+    } else {
+      this.tempoDefesa += delta;
+    }
+
+    const duracao = PLAYER_CONFIG.defesa.atraso;
+
+    const progresso = duracao > 0
+      ? THREE.MathUtils.clamp(
+          this.tempoDefesa / duracao,
+          0,
+          1,
+        )
+      : 1;
+
+    // Smoothstep: aceleração e desaceleração suaves.
+    const fator =
+      progresso * progresso * (3 - 2 * progresso);
+
+    const angulo =
+      this.anguloInicialDefesa +
+      this.diferencaAngularDefesa * fator;
+
+    if (this.pivot.rotation.y !== angulo) {
+      this.pivot.rotation.y = angulo;
+      this.pivot.updateMatrixWorld(true);
+    }
+
+    // Ativa o bloqueio somente após concluir a preparação.
+    this.defesaAtiva = progresso >= 1;
+
     this.atualizarHitboxDefesa();
   }
   atualizarHitboxDefesa() {
@@ -491,7 +545,105 @@ export default class Personagem {
       );
     }
   }
-  iniciarAtaque(indice) {
+  definirDirecaoGolpe(camera) {
+    this.anguloAlvoGolpe = null;
+    this.tempoDirecionamentoGolpe = 0;
+
+    const cfg = PLAYER_CONFIG.ataque.direcionamento;
+
+    if (!cfg.ativo || !camera) return;
+
+    // A câmera olha da sua posição em direção ao Player.
+    const anguloCamera = camera.angulo + Math.PI;
+
+    const anguloAtual = this.pivot.rotation.y;
+
+    const diferenca = Math.atan2(
+      Math.sin(anguloCamera - anguloAtual),
+      Math.cos(anguloCamera - anguloAtual),
+    );
+
+    const limite = THREE.MathUtils.degToRad(
+      cfg.anguloMaximoPorGolpe,
+    );
+
+    const correcao = THREE.MathUtils.clamp(
+      diferenca,
+      -limite,
+      limite,
+    );
+
+    this.anguloAlvoGolpe = anguloAtual + correcao;
+  }
+
+  atualizarDirecionamentoGolpe(delta) {
+    if (
+      this.passoMelee === -1 ||
+      this.anguloAlvoGolpe === null
+    ) {
+      return;
+    }
+
+    const cfg = PLAYER_CONFIG.ataque.direcionamento;
+    const passo = this.meleeStates[this.passoMelee];
+
+    // Não permitir rotação durante a janela de acerto
+    // nem durante a recuperação do golpe.
+    if (!cfg.ativo || this.tempoAtaque >= passo.hitInicio) {
+      this.anguloAlvoGolpe = null;
+      return;
+    }
+
+    this.tempoDirecionamentoGolpe += delta;
+
+    if (
+      this.tempoDirecionamentoGolpe <
+      cfg.atrasoInicial
+    ) {
+      return;
+    }
+
+    const diferenca = Math.atan2(
+      Math.sin(
+        this.anguloAlvoGolpe - this.pivot.rotation.y,
+      ),
+      Math.cos(
+        this.anguloAlvoGolpe - this.pivot.rotation.y,
+      ),
+    );
+
+    const limiteFrame =
+      THREE.MathUtils.degToRad(cfg.velocidadeGiro) *
+      delta;
+
+    const giro = THREE.MathUtils.clamp(
+      diferenca,
+      -limiteFrame,
+      limiteFrame,
+    );
+
+    if (Math.abs(giro) < 0.000001) return;
+
+    // Rotacionar também a referência anterior do root motion,
+    // evitando deslocamento artificial causado pelo giro.
+    if (this._offX !== null && this._offZ !== null) {
+      const cos = Math.cos(giro);
+      const sen = Math.sin(giro);
+
+      const anteriorX = this._offX;
+      const anteriorZ = this._offZ;
+
+      this._offX =
+        cos * anteriorX + sen * anteriorZ;
+
+      this._offZ =
+        -sen * anteriorX + cos * anteriorZ;
+    }
+
+    this.pivot.rotation.y += giro;
+    this.pivot.updateMatrixWorld(true);
+  }
+  iniciarAtaque(indice, camera) {
     this.alvosAtingidos.clear();
     const passo = this.meleeStates[indice];
     const acao = this.actions["Attack"];
@@ -501,6 +653,7 @@ export default class Personagem {
 
     this.passoMelee = indice;
     this.tempoAtaque = 0;
+    this.definirDirecaoGolpe(camera);
 
     this.proximoSolicitado = false;
     this.acertou = false; // novo golpe, pode acertar de novo
@@ -534,6 +687,8 @@ export default class Personagem {
     }
   }
   resetarAtaque() {
+    this.anguloAlvoGolpe = null;
+    this.tempoDirecionamentoGolpe = 0;
     this.alvosAtingidos.clear();
     this.passoMelee = -1;
     this.tempoAtaque = 0;
@@ -593,12 +748,32 @@ export default class Personagem {
 
     nextAction.reset();
     nextAction.enabled = true;
-    nextAction.setEffectiveTimeScale(1);
+
+    const velocidade =
+      nome === "Damage"
+        ? Math.max(
+            1,
+            nextAction.getClip().duration /
+              PLAYER_CONFIG.ataque.duracaoAnimacaoDano,
+          )
+        : 1;
+
+    nextAction.setEffectiveTimeScale(velocidade);
     nextAction.setEffectiveWeight(1);
     nextAction.play();
 
-    if (this.currentAction)
-      this.currentAction.crossFadeTo(nextAction, duracao, true);
+    if (this.currentAction) {
+      const envolveDano =
+        nome === "Damage" ||
+        this.currentAction === this.actions["Damage"];
+
+      this.currentAction.crossFadeTo(
+        nextAction,
+        duracao,
+        !envolveDano,
+      );
+    }
+
     this.currentAction = nextAction;
   }
   atualizar(camera) {
@@ -624,7 +799,7 @@ export default class Personagem {
       return;
     }
 
-    this.atualizarDefesa(delta);
+    this.atualizarDefesa(delta, camera);
 
     if (this.defendendo) {
       if (this.passoMelee !== -1) {
@@ -637,7 +812,8 @@ export default class Personagem {
       return;
     }
 
-    this.ataque(delta);
+    this.ataque(delta, camera);
+    this.atualizarDirecionamentoGolpe(delta);
     this.atualizarHitboxAtaque();
 
     if (this.passoMelee !== -1) {
@@ -800,9 +976,7 @@ export default class Personagem {
       if (inimigo.isDead() || this.alvosAtingidos.has(inimigo)) continue;
       if (!this.hitboxAtaque.intersectsBox(inimigo.hitbox)) continue;
 
-      if (
-        inimigo.dano(passo.dano * this.multiplicadorDano, this.pivot.position)
-      )
+      if (inimigo.dano(passo.dano * this.multiplicadorDano))
         this.alvosAtingidos.add(inimigo);
     }
   }

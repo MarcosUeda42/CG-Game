@@ -2,7 +2,7 @@ import * as THREE from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import * as SkeletonUtils from "three/addons/utils/SkeletonUtils.js";
 import Projetil from "./projetil.js";
-import { MAGE_CONFIG } from "./config.js";
+import { MAGE_CONFIG, DEBUG_CONFIG } from "./config.js";
 
 const ESCALA_MODELO = 0.0085;
 const loaderModeloInimigo = new GLTFLoader();
@@ -37,6 +37,7 @@ export default class Inimigo {
     particulas = null,
   ) {
     this.tipo = "mago";
+    this.aoMedirSpawn = null;
     this.url = url;
     this.inimigo = null;
     this.mixer = null;
@@ -54,10 +55,6 @@ export default class Inimigo {
     this.attackMode = false;
     this.tempoDano = 0;
 
-    this.knockbackVel = new THREE.Vector3();
-    this.forcaKnockback = MAGE_CONFIG.knockback.forca;
-    this.atritoKnockback = MAGE_CONFIG.knockback.atrito;
-
     this.cooldownAtaque = MAGE_CONFIG.ataque.cooldown;
     this.tempoDesdeUltimoAtaque =
       Math.random() * MAGE_CONFIG.ataque.atrasoInicialAleatorioMax;
@@ -66,7 +63,11 @@ export default class Inimigo {
 
     this.hitbox = new THREE.Box3();
     this.offsetHitbox = new THREE.Vector3(0, 0, 0);
-    this.tamanhoHitbox = new THREE.Vector3(0.6, 1.8, 0.6);
+    this.tamanhoHitbox = new THREE.Vector3(
+      MAGE_CONFIG.hitboxCorpo.largura,
+      MAGE_CONFIG.hitboxCorpo.altura,
+      MAGE_CONFIG.hitboxCorpo.profundidade,
+    );
 
     this.actions = {};
 
@@ -137,7 +138,7 @@ export default class Inimigo {
 
     this.texture.needsUpdate = true; // envia o novo desenho para a GPU
   }
-  dano(valor, origem = null) {
+  dano(valor) {
     if (this.health <= 0 || this.damageMode) return false;
 
     this.health = Math.max(0, this.health - valor);
@@ -152,16 +153,21 @@ export default class Inimigo {
     this.carregandoMagia = false;
     this.attackMode = false;
 
-    if (origem && this.inimigo) {
-      this.knockbackVel.subVectors(this.inimigo.position, origem).setY(0);
+    const acaoDano = this.actions["Damage"];
 
-      if (this.knockbackVel.lengthSq() > 0.0001)
-        this.knockbackVel.normalize().multiplyScalar(this.forcaKnockback);
-      else this.knockbackVel.set(0, 0, 0);
+    if (acaoDano) {
+      const duracao = acaoDano.getClip().duration;
+
+      this.tempoDano = Number.isFinite(duracao) && duracao > 0
+        ? duracao + 0.2
+        : MAGE_CONFIG.ataque.duracaoDanoFallback;
+
+      this.mudarAnimacao("Damage");
+    } else {
+      this.tempoDano =
+        MAGE_CONFIG.ataque.duracaoDanoFallback;
     }
 
-    if (this.actions["Damage"]) this.mudarAnimacao("Damage");
-    else this.tempoDano = MAGE_CONFIG.ataque.duracaoDanoFallback;
     return true;
   }
   registrarMorte() {
@@ -174,9 +180,14 @@ export default class Inimigo {
     }
   }
   terminarDano() {
+    if (!this.damageMode || this.health <= 0 || this.removido) {
+      return;
+    }
+
     this.damageMode = false;
-    this.knockbackVel.set(0, 0, 0);
-    this.tempoRecuperacaoAposDano = MAGE_CONFIG.ataque.recuperacaoAposDano;
+    this.tempoDano = 0;
+    this.tempoRecuperacaoAposDano =
+      MAGE_CONFIG.ataque.recuperacaoAposDano;
     this.mudarAnimacao("Idle");
   }
   mudarAnimacao(nome, duracao = 0.1) {
@@ -189,8 +200,17 @@ export default class Inimigo {
     nextAction.setEffectiveWeight(1);
     nextAction.play();
 
-    if (this.currentAction)
-      this.currentAction.crossFadeTo(nextAction, duracao, true);
+    if (this.currentAction) {
+      const envolveDano =
+        nome === "Damage" ||
+        this.currentAction === this.actions["Damage"];
+
+      this.currentAction.crossFadeTo(
+        nextAction,
+        duracao,
+        !envolveDano,
+      );
+    }
     this.currentAction = nextAction;
   }
   carregar() {
@@ -198,7 +218,12 @@ export default class Inimigo {
       .then((gltf) => {
         if (this.removido) return;
 
+        const inicioClone = performance.now();
+
         this.inimigo = SkeletonUtils.clone(gltf.scene);
+
+        const fimClone = performance.now();
+
         this.inimigo.scale.setScalar(ESCALA_MODELO);
         this.inimigo.position.set(this.posX, this.posY, this.posZ);
         this.inimigo.add(this.healthSprite);
@@ -208,6 +233,7 @@ export default class Inimigo {
         this.mao = this.inimigo.getObjectByName("mixamorigRightHand");
 
         this.helper = new THREE.Box3Helper(this.hitbox, 0xff0000);
+        this.helper.layers.set(DEBUG_CONFIG.camada);
         this.scene.add(this.helper);
 
         this.mixer = new THREE.AnimationMixer(this.inimigo);
@@ -235,16 +261,48 @@ export default class Inimigo {
 
         // quando a animação de dano termina, sai do damageMode
         this.mixer.addEventListener("finished", (e) => {
-          if (e.action === this.actions["Damage"]) this.terminarDano();
-          else if (e.action === this.actions["Death"]) this.remover();
-          else if (e.action === this.actions["MagicAttack"])
-            this.terminarDisparo();
+          if (this.removido) return;
+
+          if (e.action === this.actions["Damage"]) {
+            if (
+              this.damageMode &&
+              this.health > 0 &&
+              this.currentAction === e.action
+            ) {
+              this.terminarDano();
+            }
+          } else if (e.action === this.actions["Death"]) {
+            this.remover();
+          } else if (e.action === this.actions["MagicAttack"]) {
+            if (
+              this.attackMode &&
+              !this.damageMode &&
+              this.health > 0 &&
+              this.currentAction === e.action
+            ) {
+              this.terminarDisparo();
+            }
+          }
         });
 
         if (this.actions["Idle"]) {
           this.currentAction = this.actions["Idle"];
           this.currentAction.play();
         }
+
+        const fimInicializacao = performance.now();
+
+        this.aoMedirSpawn?.(
+          "Mago: clone do modelo",
+          inicioClone,
+          fimClone,
+        );
+
+        this.aoMedirSpawn?.(
+          "Mago: inicializacao e animacoes",
+          fimClone,
+          fimInicializacao,
+        );
       })
       .catch((erro) => {
         console.error("Erro ao carregar modelo do inimigo:", erro);
@@ -289,12 +347,24 @@ export default class Inimigo {
     if (!this.inimigo || !target) return;
 
     if (this.damageMode) {
-      if (!this.actions["Damage"]) {
-        this.tempoDano -= delta;
-        if (this.tempoDano <= 0) this.terminarDano();
+      this.tempoDano -= delta;
+
+      if (this.tempoDano <= 0) {
+        if (this.actions["Damage"]) {
+          console.warn(
+            "Mago: recuperação de dano por timeout.",
+            {
+              animacaoAtual: this.currentAction?.getClip().name,
+              tempoAnimacao: this.actions["Damage"].time,
+              pausada: this.actions["Damage"].paused,
+              habilitada: this.actions["Damage"].enabled,
+              vida: this.health,
+            },
+          );
+        }
+
+        this.terminarDano();
       }
-      this.inimigo.position.addScaledVector(this.knockbackVel, delta);
-      this.knockbackVel.multiplyScalar(Math.exp(-this.atritoKnockback * delta));
 
       this.atualizarHitbox();
       return;

@@ -1,16 +1,22 @@
 import * as THREE from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
-import { SCENE_CONFIG } from "./config.js";
+import {
+  SCENE_CONFIG,
+  DEBUG_CONFIG,
+} from "./config.js";
 
 // classe do cenario, terreno + iluminação
 export default class Cenario {
   constructor(scene) {
     this.scene = scene;
     this.hitboxesParedes = [];
+    this.texturaCeu = null;
   }
 
-  criarTerreno() {
-    const textura = new THREE.TextureLoader().load("./texturas/Grass 11.png");
+  async criarTerreno() {
+    const textura = await new THREE.TextureLoader().loadAsync(
+      "./texturas/Grass 11.png",
+    );
     textura.colorSpace = THREE.SRGBColorSpace;
     textura.wrapS = textura.wrapT = THREE.RepeatWrapping;
     textura.repeat.set(20, 20); // repete 20x em cada direção
@@ -29,11 +35,46 @@ export default class Cenario {
     this.scene.add(terreno);
   }
 
+  async criarCeuNoturno() {
+    const cfg = SCENE_CONFIG.ceuNoturno;
+
+    if (!cfg.ativo || this.texturaCeu) return;
+
+    try {
+      this.texturaCeu = await new THREE.TextureLoader()
+        .loadAsync(cfg.textura);
+
+      this.texturaCeu.mapping =
+        THREE.EquirectangularReflectionMapping;
+
+      this.texturaCeu.colorSpace =
+        THREE.SRGBColorSpace;
+
+      this.scene.background = this.texturaCeu;
+      this.scene.backgroundIntensity = cfg.intensidade;
+    } catch (erro) {
+      console.warn(
+        "Falha ao carregar o céu noturno:",
+        erro,
+      );
+    }
+  }
+
   criarIluminacao() {
-    const luzAmbiente = new THREE.AmbientLight(0xffffff, 0.05);
+    const cfg = SCENE_CONFIG.iluminacao;
+
+    const luzAmbiente = new THREE.AmbientLight(
+      0xffffff,
+      cfg.ambiente,
+    );
+
     this.scene.add(luzAmbiente);
 
-    const lua = new THREE.DirectionalLight(0x9bbcff, 1);
+    const lua = new THREE.DirectionalLight(
+      0x9bbcff,
+      cfg.lua,
+    );
+
     lua.position.set(150, 100, 100);
     this.scene.add(lua);
   }
@@ -151,7 +192,7 @@ export default class Cenario {
     const loader = new GLTFLoader();
 
     // https://poly.pizza/m/OQvi8PIZ40
-    loader.load("./objetos/rocks.glb", (gltf) => {
+    return loader.loadAsync("./objetos/rocks.glb").then((gltf) => {
       const montanha = gltf.scene;
 
       // modelo, x, y, z, escala, rotação Y
@@ -174,17 +215,19 @@ export default class Cenario {
     });
   }
 
-  criarArvores() {
+  async criarArvores() {
     const loader = new GLTFLoader();
     const texLoader = new THREE.TextureLoader();
 
-    const texFolhas = texLoader.load("./texturas/foliage.png");
-    const texTronco = texLoader.load("./texturas/tree_bark.png");
+    const [texFolhas, texTronco] = await Promise.all([
+      texLoader.loadAsync("./texturas/foliage.png"),
+      texLoader.loadAsync("./texturas/tree_bark.png"),
+    ]);
     texFolhas.colorSpace = THREE.SRGBColorSpace;
     texTronco.colorSpace = THREE.SRGBColorSpace;
 
     // https://poly.pizza/m/s6yZuyU2y5
-    loader.load("./objetos/tree.glb", (gltf) => {
+    return loader.loadAsync("./objetos/tree.glb").then((gltf) => {
       const arvore = gltf.scene;
 
       arvore.traverse((obj) => {
@@ -239,6 +282,7 @@ export default class Cenario {
         this.hitboxesParedes.push(hitbox);
 
         const helper = new THREE.Box3Helper(hitbox, 0x00ff00);
+        helper.layers.set(DEBUG_CONFIG.camada);
         this.scene.add(helper);
       });
     });
@@ -247,7 +291,10 @@ export default class Cenario {
   adicionarTocha(tocha, x, y, z) {
     this.adicionarModelo(tocha, x, y, z, 0.75);
 
-    const luzTocha = new THREE.PointLight(0xff6600, 30);
+    const luzTocha = new THREE.PointLight(
+      0xff6600,
+      SCENE_CONFIG.iluminacao.tocha,
+    );
     luzTocha.position.set(x, y + 2.5, z);
 
     this.scene.add(luzTocha);
@@ -257,7 +304,7 @@ export default class Cenario {
     const loader = new GLTFLoader();
 
     // https://poly.pizza/m/pNsfJzhXiD
-    loader.load("./objetos/torch.glb", (gltf) => {
+    return loader.loadAsync("./objetos/torch.glb").then((gltf) => {
       const tocha = gltf.scene;
 
       this.adicionarTocha(tocha, -13, 0, -9, 0.75);
@@ -272,7 +319,7 @@ export default class Cenario {
     const loader = new GLTFLoader();
 
     // https://poly.pizza/m/vUJjrRsFp4
-    loader.load("./objetos/grass.glb", (gltf) => {
+    return loader.loadAsync("./objetos/grass.glb").then((gltf) => {
       const grama = gltf.scene;
 
       const gramasConfig = [];
@@ -289,13 +336,20 @@ export default class Cenario {
     });
   }
 
-  criarParede() {
+  async criarParede() {
     const texLoader = new THREE.TextureLoader();
 
-    const texPedra = texLoader.load("./texturas/stone.png");
-    const texTronco = texLoader.load("./texturas/planks.png");
-    const texPisoTronco = texLoader.load("./texturas/planks.png");
-    const texPedraEscura = texLoader.load("./texturas/darkstone.jpg");
+    const [
+      texPedra,
+      texTronco,
+      texPisoTronco,
+      texPedraEscura,
+    ] = await Promise.all([
+      texLoader.loadAsync("./texturas/stone.png"),
+      texLoader.loadAsync("./texturas/planks.png"),
+      texLoader.loadAsync("./texturas/planks.png"),
+      texLoader.loadAsync("./texturas/darkstone.jpg"),
+    ]);
     texPedra.colorSpace = THREE.SRGBColorSpace;
     texPedra.wrapS = THREE.RepeatWrapping;
     texPedra.wrapT = THREE.RepeatWrapping;
@@ -382,17 +436,33 @@ export default class Cenario {
       this.hitboxesParedes.push(hitbox);
 
       const helper = new THREE.Box3Helper(hitbox, 0x00ff00);
+      helper.layers.set(DEBUG_CONFIG.camada);
       this.scene.add(helper);
     });
   }
 
-  renderizar() {
-    this.criarTerreno();
+  descartarCeuNoturno() {
+    if (!this.texturaCeu) return;
+
+    if (this.scene.background === this.texturaCeu) {
+      this.scene.background = null;
+    }
+
+    this.texturaCeu.dispose();
+    this.texturaCeu = null;
+  }
+
+  async renderizar() {
     this.criarIluminacao();
-    this.criarMontanha();
-    this.criarArvores();
-    this.criarTochas();
-    this.criarGrama();
-    this.criarParede();
+
+    await Promise.all([
+      this.criarCeuNoturno(),
+      this.criarTerreno(),
+      this.criarMontanha(),
+      this.criarArvores(),
+      this.criarTochas(),
+      this.criarGrama(),
+      this.criarParede(),
+    ]);
   }
 }
