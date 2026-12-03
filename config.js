@@ -99,6 +99,11 @@ export const XP_CONFIG = {
   incrementoXPPorNivel: 6,
   nivelMaximo: 100,
   corFeedback: "#55d66b",
+  levelUp: {
+    duracaoAvisoMs: 750,
+    duracaoFadeMs: 500,
+    multiplicadorMusica: 0.2,
+  },
 
   recompensas: {
     mago: 40,

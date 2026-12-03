@@ -98,6 +98,16 @@ class Jogo {
     this.progressao = new Progressao();
     this.feedbackXP = new FeedbackXP(this.scene);
     this.levelUpScreen = document.getElementById("level-up-screen");
+    this.faseLevelUp = "inativo";
+    this.levelUpTimer = null;
+    this.botaoLevelUpPressionado = null;
+    this.levelUpAnnouncement = document.getElementById(
+      "level-up-announcement",
+    );
+    this.levelUpAnnouncement.style.setProperty(
+      "--level-up-fade",
+      `${XP_CONFIG.levelUp.duracaoFadeMs}ms`,
+    );
     this.levelUpScreen.classList.add("hidden");
     this.ui.updateProgressao(this.progressao);
     this.personagem.aoTocarSom =
@@ -305,29 +315,6 @@ class Jogo {
       nivelAtributo.textContent = `LV${nivel}`;
       nome.appendChild(nivelAtributo);
 
-      const descricao = botao.querySelector(".level-up-desc");
-
-      switch (atributo) {
-        case "vida":
-          descricao.textContent = `+${cfg.incremento} HP`;
-          break;
-
-        case "stamina":
-          descricao.textContent =
-            `+${cfg.incremento} stamina`;
-          break;
-
-        case "dano":
-          descricao.textContent =
-            `+${Number((cfg.incremento * 100).toFixed(2))}% de dano`;
-          break;
-
-        default:
-          descricao.textContent =
-            `+${Number((cfg.incremento * 100).toFixed(2))}% de velocidade`;
-          break;
-      }
-
       botao.classList.toggle(
         "hidden",
         maximoAtingido || pontosPendentes <= 0,
@@ -338,9 +325,73 @@ class Jogo {
 
     continuar.classList.toggle("hidden", pontosPendentes > 0);
   }
+  cancelarTransicaoLevelUp() {
+    clearTimeout(this.levelUpTimer);
+    this.levelUpTimer = null;
+    this.botaoLevelUpPressionado = null;
+    this.faseLevelUp = "inativo";
+
+    this.levelUpAnnouncement.classList.add("hidden");
+    this.levelUpAnnouncement.classList.remove("fade-out");
+    this.levelUpScreen.classList.remove("level-up-intro");
+  }
+  iniciarAvisoLevelUp() {
+    if (
+      !this.levelUpAtivo ||
+      this.encerrado ||
+      this.gameOver ||
+      this.progressao.getPontosPendentes() <= 0
+    ) {
+      return;
+    }
+
+    this.cancelarTransicaoLevelUp();
+    this.faseLevelUp = "aviso";
+    this.levelUpScreen.classList.add("level-up-intro");
+    this.levelUpAnnouncement.classList.remove(
+      "hidden",
+      "fade-out",
+    );
+    this.levelUpScreen.classList.remove("hidden");
+    this.audio.tocar("levelUp", "levelup");
+
+    this.levelUpTimer = setTimeout(() => {
+      this.levelUpTimer = null;
+
+      if (
+        this.encerrado ||
+        this.gameOver ||
+        !this.levelUpAtivo
+      ) {
+        return;
+      }
+
+      this.levelUpAnnouncement.classList.add("fade-out");
+
+      this.levelUpTimer = setTimeout(() => {
+        this.levelUpTimer = null;
+
+        if (
+          this.encerrado ||
+          this.gameOver ||
+          !this.levelUpAtivo
+        ) {
+          return;
+        }
+
+        this.levelUpAnnouncement.classList.add("hidden");
+        this.levelUpAnnouncement.classList.remove("fade-out");
+        this.botaoLevelUpPressionado = null;
+        this.renderizarLevelUp();
+        this.levelUpScreen.classList.remove("level-up-intro");
+        this.faseLevelUp = "selecao";
+      }, XP_CONFIG.levelUp.duracaoFadeMs);
+    }, XP_CONFIG.levelUp.duracaoAvisoMs);
+  }
   abrirLevelUp() {
     if (
       this.levelUpAtivo ||
+      this.encerrado ||
       this.gameOver ||
       this.personagem.morto ||
       this.progressao.getPontosPendentes() <= 0
@@ -352,18 +403,37 @@ class Jogo {
     this.pausado = true;
     this.audio.pararGrupo("jogo");
     this.audio.pararGrupo("aviso");
-    this.audio.pausarMusica();
+    this.audio.definirMultiplicadorMusicaTemporario(
+      XP_CONFIG.levelUp.multiplicadorMusica,
+    );
     this.controles.teclas = {};
     this.controles.mousePressionado = false;
     this.controles.mouseDireitoPressionado = false;
     document.getElementById("pause-menu").classList.add("hidden");
 
-    this.renderizarLevelUp();
-    this.levelUpScreen.classList.remove("hidden");
-    this.audio.tocar("levelUp", "levelup");
+    const debugFoiDesativado =
+      this.definirDebugMode(false);
+
+    if (debugFoiDesativado) {
+      this.renderer.draw(
+        this.scene,
+        this.camera.camera,
+      );
+    }
+
+    this.iniciarAvisoLevelUp();
     this.controles.liberarMouse();
   }
   escolherAtributo(atributo) {
+    if (
+      !this.levelUpAtivo ||
+      this.faseLevelUp !== "selecao" ||
+      this.encerrado ||
+      this.gameOver
+    ) {
+      return;
+    }
+
     const pontosPendentes = this.progressao.getPontosPendentes();
     const nivelAtual = this.progressao.getNivelAtributo(atributo);
     const nivelMaximo =
@@ -391,38 +461,80 @@ class Jogo {
     this.ui.updatePlayerHealth();
     this.ui.updatePlayerStamina();
     this.ui.updateProgressao(this.progressao);
-    this.renderizarLevelUp();
 
-    if (this.progressao.getPontosPendentes() === 0) {
+    if (this.progressao.getPontosPendentes() > 0) {
+      this.iniciarAvisoLevelUp();
+    } else {
+      this.faseLevelUp = "retomada";
+      this.renderizarLevelUp();
       this.controles.capturarMouse();
     }
   }
   retomarAposLevelUp() {
     if (
       !this.levelUpAtivo ||
+      this.encerrado ||
       this.gameOver ||
-      this.progressao.getPontosPendentes() > 0
+      this.progressao.getPontosPendentes() > 0 ||
+      this.faseLevelUp !== "retomada" ||
+      document.pointerLockElement !==
+        this.renderer.getDOMElement()
     ) {
       return;
     }
 
+    this.audio.definirMultiplicadorMusicaTemporario(1);
+    this.cancelarTransicaoLevelUp();
     this.levelUpAtivo = false;
     this.pausado = false;
     this.levelUpScreen.classList.add("hidden");
     this.controles.teclas = {};
     this.controles.mousePressionado = false;
     this.controles.mouseDireitoPressionado = false;
+    this.controles.consumirMovimentoMouse();
+    this.controles.consumirDeltaRoda();
     this.clock.getDelta();
     this.personagem.clock.getDelta();
-    this.audio.retomarMusica();
   }
   configurarLevelUp() {
     for (const botao of this.levelUpScreen.querySelectorAll(
       "[data-level-up-attribute]",
     )) {
-      this.ouvir(botao, "click", (evento) => {
-        if (!evento.isTrusted || !this.levelUpAtivo) return;
+      this.ouvir(botao, "pointerdown", (evento) => {
+        this.botaoLevelUpPressionado = null;
 
+        if (
+          evento.isTrusted &&
+          evento.button === 0 &&
+          this.levelUpAtivo &&
+          this.faseLevelUp === "selecao" &&
+          !botao.disabled
+        ) {
+          this.botaoLevelUpPressionado = botao;
+        }
+      });
+
+      this.ouvir(botao, "pointercancel", () => {
+        this.botaoLevelUpPressionado = null;
+      });
+
+      this.ouvir(botao, "click", (evento) => {
+        if (
+          !evento.isTrusted ||
+          !this.levelUpAtivo ||
+          this.faseLevelUp !== "selecao" ||
+          this.encerrado ||
+          this.gameOver ||
+          botao.disabled ||
+          (
+            evento.detail !== 0 &&
+            this.botaoLevelUpPressionado !== botao
+          )
+        ) {
+          return;
+        }
+
+        this.botaoLevelUpPressionado = null;
         this.escolherAtributo(
           evento.currentTarget.dataset.levelUpAttribute,
         );
@@ -433,8 +545,14 @@ class Jogo {
       document.getElementById("level-up-continue"),
       "click",
       (evento) => {
-        if (!evento.isTrusted || !this.levelUpAtivo) return;
-        if (this.progressao.getPontosPendentes() > 0) return;
+        if (
+          !evento.isTrusted ||
+          !this.levelUpAtivo ||
+          this.faseLevelUp !== "retomada" ||
+          this.progressao.getPontosPendentes() > 0
+        ) {
+          return;
+        }
 
         this.controles.capturarMouse();
       },
@@ -446,6 +564,8 @@ class Jogo {
     this.encerrado = true;
     this.pausado = true;
     this.benchmark = null;
+    this.cancelarTransicaoLevelUp();
+    this.audio.definirMultiplicadorMusicaTemporario(1);
     this.audio.pararGrupo("jogo");
     this.audio.pararGrupo("aviso");
     this.audio.pararGrupo("morte");
@@ -753,43 +873,7 @@ class Jogo {
 
     return true;
   }
-  atualizarDebugEstadoJogo() {
-    if (!this.debugEstadoJogo || !this.geradorInimigo) {
-      return;
-    }
-
-    const round = this.geradorInimigo.getRoundAtual();
-
-    const roundFinal = this.geradorInimigo.getRoundFinal();
-
-    const limite = this.geradorInimigo.getLimiteTotalAtual();
-
-    const magos = this.geradorInimigo.getQuantidadeMagos();
-
-    const tanks = this.geradorInimigo.getQuantidadeTanks();
-
-    const tempoJogo = this.geradorInimigo.getTempoJogo();
-
-    const tempoRound = this.geradorInimigo.getTempoRoundAtual();
-
-    const textoRound = round >= roundFinal ? "FINAL" : round;
-
-    const nivelDificuldade =
-      this.geradorInimigo.getNivelDificuldadeFinal();
-
-    const atributosMago =
-      this.geradorInimigo.getAtributosInimigo("mago");
-
-    const atributosOrc =
-      this.geradorInimigo.getAtributosInimigo("tank");
-
-    const textoDificuldade =
-      round >= roundFinal
-        ? `Escala FINAL: ${nivelDificuldade}<br>` +
-          `Mago (spawn): ${atributosMago.vidaMaxima} HP / ${atributosMago.dano} DMG<br>` +
-          `Orc (spawn): ${atributosOrc.vidaMaxima} HP / ${atributosOrc.dano} DMG<br>`
-        : "";
-
+  gerarInfoProgressao() {
     const progressao = this.progressao;
     const estadoProgressao = progressao.getEstado();
     const nivelPlayer =
@@ -830,13 +914,50 @@ class Jogo {
       })
       .join("");
 
-    const textoProgressao =
-      `<hr style="border:0;border-top:1px solid #555">` +
+    return (
       `<span style="color:${XP_CONFIG.corFeedback}">` +
       `Player Level: ${nivelPlayer}<br>` +
       `XP: ${textoXp}<br>` +
       `</span>` +
-      textoAtributos;
+      textoAtributos
+    );
+  }
+  atualizarDebugEstadoJogo() {
+    if (!this.debugEstadoJogo || !this.geradorInimigo) {
+      return;
+    }
+
+    const round = this.geradorInimigo.getRoundAtual();
+
+    const roundFinal = this.geradorInimigo.getRoundFinal();
+
+    const limite = this.geradorInimigo.getLimiteTotalAtual();
+
+    const magos = this.geradorInimigo.getQuantidadeMagos();
+
+    const tanks = this.geradorInimigo.getQuantidadeTanks();
+
+    const tempoJogo = this.geradorInimigo.getTempoJogo();
+
+    const tempoRound = this.geradorInimigo.getTempoRoundAtual();
+
+    const textoRound = round >= roundFinal ? "FINAL" : round;
+
+    const nivelDificuldade =
+      this.geradorInimigo.getNivelDificuldadeFinal();
+
+    const atributosMago =
+      this.geradorInimigo.getAtributosInimigo("mago");
+
+    const atributosOrc =
+      this.geradorInimigo.getAtributosInimigo("tank");
+
+    const textoDificuldade =
+      round >= roundFinal
+        ? `Escala FINAL: ${nivelDificuldade}<br>` +
+          `Mago (spawn): ${atributosMago.vidaMaxima} HP / ${atributosMago.dano} DMG<br>` +
+          `Orc (spawn): ${atributosOrc.vidaMaxima} HP / ${atributosOrc.dano} DMG<br>`
+        : "";
 
     this.debugEstadoJogo.innerHTML =
       `Round: ${textoRound}<br>` +
@@ -859,7 +980,8 @@ class Jogo {
          ? `${Math.floor(this.benchmark.tempo)}/${this.benchmark.duracao}s`
          : "Inativo"
       }` +
-      textoProgressao;
+      `<hr style="border:0;border-top:1px solid #555">` +
+      this.gerarInfoProgressao();
   }
   tentarDroparPowerUp(inimigo) {
     if (!inimigo) return;
@@ -925,6 +1047,8 @@ class Jogo {
   mostrarGameOver() {
     this.camera.modo = 1;
     this.gameOver = true;
+    this.cancelarTransicaoLevelUp();
+    this.audio.definirMultiplicadorMusicaTemporario(1);
     this.levelUpAtivo = false;
     this.levelUpScreen.classList.add("hidden");
     this.feedbackXP.clear();
@@ -1261,6 +1385,9 @@ class Jogo {
         );
       }
 
+      document.getElementById("pause-attributes").innerHTML =
+        this.gerarInfoProgressao();
+
       pauseMenu.classList.remove("hidden");
     };
 
@@ -1288,7 +1415,10 @@ class Jogo {
           pausar();
         }
       } else if (this.levelUpAtivo) {
-        if (this.progressao.getPontosPendentes() > 0) {
+        if (
+          this.progressao.getPontosPendentes() > 0 ||
+          this.faseLevelUp !== "retomada"
+        ) {
           this.controles.liberarMouse();
           return;
         }

@@ -11,6 +11,7 @@ export default class GerenciadorAudio {
     this.context = null;
     this.masterGain = null;
     this.musicGain = null;
+    this.multiplicadorMusicaTemporario = 1;
 
     this.volumeMusica =
       this.normalizarVolumeMusica(volumeMusicaInicial);
@@ -68,7 +69,7 @@ export default class GerenciadorAudio {
     return Math.pow(
       this.volumeMusica / 100,
       MUSIC_CONFIG.expoenteVolume,
-    );
+    ) * this.multiplicadorMusicaTemporario;
   }
 
   definirVolumeMusica(volume) {
@@ -93,6 +94,15 @@ export default class GerenciadorAudio {
         0.02,
       );
     }
+  }
+
+  definirMultiplicadorMusicaTemporario(valor) {
+    this.multiplicadorMusicaTemporario =
+      Number.isFinite(valor)
+        ? Math.max(0, Math.min(1, valor))
+        : 1;
+
+    this.definirVolumeMusica(this.volumeMusica);
   }
 
   prepararMusicas() {
