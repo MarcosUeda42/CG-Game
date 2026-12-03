@@ -113,6 +113,7 @@ export default class InimigoTank {
 
     this.health = TANK_CONFIG.healthMax;
     this.healthMax = TANK_CONFIG.healthMax;
+    this.danoAtaque = TANK_CONFIG.ataque.dano;
     this.removido = false;
 
     this.valorPontos = valorPontos;
@@ -619,7 +620,7 @@ export default class InimigoTank {
     if (typeof this.aoAtacar === "function") {
       const acertou = this.aoAtacar(
         this.hitboxAtaque,
-        TANK_CONFIG.ataque.dano,
+        this.danoAtaque,
       );
 
       if (acertou) {
@@ -729,11 +730,17 @@ export default class InimigoTank {
     this.healthSprite.position.set(centroX, caixa.max.y + 0.25, centroZ);
   }
 
-  ativar(x, y, z) {
+  ativar(x, y, z, atributos = {}) {
     this.ativo = true;
     this.removido = false;
-    this.health = TANK_CONFIG.healthMax;
-    this.healthMax = TANK_CONFIG.healthMax;
+
+    this.healthMax =
+      atributos.vidaMaxima ?? TANK_CONFIG.healthMax;
+
+    this.health = this.healthMax;
+
+    this.danoAtaque =
+      atributos.dano ?? TANK_CONFIG.ataque.dano;
 
     this.damageMode = false;
     this.attackMode = false;

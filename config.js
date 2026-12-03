@@ -72,8 +72,8 @@ export const PLAYER_CONFIG = {
   },
 
   stamina: {
-    maxima: 100,
-    gastoCorrida: 20,
+    maxima: 60,
+    gastoCorrida: 15,
     regeneracao: 25,
     atrasoRegeneracao: 1.2,
     recuperacaoMinima: 25,
@@ -81,7 +81,7 @@ export const PLAYER_CONFIG = {
 
   defesa: {
     atraso: 0.15,
-    custoBloqueio: 30,
+    custoBloqueio: 20,
 
     hitbox: {
       largura: 1,
@@ -92,6 +92,56 @@ export const PLAYER_CONFIG = {
     },
   },
 
+};
+
+export const XP_CONFIG = {
+  xpInicial: 100,
+  incrementoXPPorNivel: 6,
+  nivelMaximo: 100,
+  corFeedback: "#55d66b",
+  levelUp: {
+    duracaoAvisoMs: 750,
+    duracaoFadeMs: 500,
+    multiplicadorMusica: 0.2,
+  },
+
+  recompensas: {
+    mago: 60,
+    tank: 70,
+  },
+
+  atributos: {
+    vida: {
+      nome: "Vida",
+      nivelMaximo: 20,
+      incremento: 15,
+      valorMaximo: 400,
+    },
+    stamina: {
+      nome: "Stamina",
+      nivelMaximo: 20,
+      incremento: 12,
+      valorMaximo: 300,
+    },
+    dano: {
+      nome: "Dano",
+      nivelMaximo: 20,
+      incremento: 0.03,
+      multiplicadorMaximo: 1.6,
+    },
+    velocidadeAtaque: {
+      nome: "Velocidade de ataque",
+      nivelMaximo: 20,
+      incremento: 0.04,
+      multiplicadorMaximo: 1.8,
+    },
+    velocidadeMovimento: {
+      nome: "Velocidade de movimento",
+      nivelMaximo: 20,
+      incremento: 0.05,
+      multiplicadorMaximo: 2,
+    },
+  },
 };
 
 export const MAGE_CONFIG = {
@@ -214,6 +264,12 @@ export const SPAWN_CONFIG = {
     incremento: 1,
   },
 
+  dificuldadeFinal: {
+    intervaloAumento: 30,
+    incrementoVida: 0.20,
+    incrementoDano: 0.10,
+  },
+
   mago: {
     intervaloInicial: 8,
     reducaoPorRound: 0.5,
@@ -230,11 +286,11 @@ export const SPAWN_CONFIG = {
 };
 
 export const POWERUP_CONFIG = {
-  chanceHealth: 0.15,
-  chanceStrength: 0.15,
+  chanceHealth: 0.1,
+  chanceStrength: 0.1,
 
   health: {
-    cura: 20,
+    cura: 30,
   },
 
   strength: {

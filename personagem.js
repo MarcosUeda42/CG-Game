@@ -5,6 +5,7 @@ import {
   PLAYER_CONFIG,
   POWERUP_CONFIG,
   DEBUG_CONFIG,
+  XP_CONFIG,
 } from "./config.js";
 
 export default class Personagem {
@@ -38,7 +39,14 @@ export default class Personagem {
     this.tempoDano = 0;
     this.aoMudarVida = null;
     this.multiplicadorDano = 1;
+    this.multiplicadorDanoPermanente = 1;
     this.buffsForca = [];
+    this.niveisEvolucao = Object.fromEntries(
+      Object.keys(XP_CONFIG.atributos).map((atributo) => [
+        atributo,
+        0,
+      ]),
+    );
 
     this.stamina = PLAYER_CONFIG.stamina.maxima;
     this.staminaMax = PLAYER_CONFIG.stamina.maxima;
@@ -297,6 +305,55 @@ export default class Personagem {
   }
   getMultiplicadorDano() {
     return this.multiplicadorDano;
+  }
+  aplicarEvolucao(atributo, nivel) {
+    const cfg = XP_CONFIG.atributos[atributo];
+    const nivelAnterior = this.niveisEvolucao[atributo];
+
+    if (
+      !cfg ||
+      !Number.isInteger(nivel) ||
+      nivel <= nivelAnterior ||
+      nivel > cfg.nivelMaximo
+    ) {
+      return false;
+    }
+
+    const niveisGanhos = nivel - nivelAnterior;
+    this.niveisEvolucao[atributo] = nivel;
+
+    if (atributo === "vida") {
+      const novoMaximo = Math.min(
+        PLAYER_CONFIG.healthMax + cfg.incremento * nivel,
+        cfg.valorMaximo,
+      );
+      this.aumentarVidaMaxima(
+        novoMaximo - this.healthMax,
+      );
+    } else if (atributo === "stamina") {
+      const novoMaximo = Math.min(
+        PLAYER_CONFIG.stamina.maxima + cfg.incremento * nivel,
+        cfg.valorMaximo,
+      );
+      this.aumentarStaminaMaxima(
+        novoMaximo - this.staminaMax,
+      );
+    } else if (atributo === "dano") {
+      this.multiplicadorDanoPermanente = Math.min(
+        cfg.multiplicadorMaximo,
+        1 + cfg.incremento * nivel,
+      );
+    } else if (atributo === "velocidadeAtaque") {
+      this.velocidadeAtaque =
+        PLAYER_CONFIG.ataque.velocidadeBase *
+        (1 + cfg.incremento * nivel);
+    } else if (atributo === "velocidadeMovimento") {
+      this.velocidade =
+        PLAYER_CONFIG.movimento.velocidadeBase *
+        (1 + cfg.incremento * nivel);
+    }
+
+    return niveisGanhos > 0;
   }
   iniciarMorte() {
     this.buffsForca.length = 0;
@@ -983,7 +1040,13 @@ export default class Personagem {
       if (inimigo.isDead() || this.alvosAtingidos.has(inimigo)) continue;
       if (!this.hitboxAtaque.intersectsBox(inimigo.hitbox)) continue;
 
-      if (inimigo.dano(passo.dano * this.multiplicadorDano)) {
+      if (
+        inimigo.dano(
+          passo.dano *
+            this.multiplicadorDanoPermanente *
+            this.multiplicadorDano,
+        )
+      ) {
         this.alvosAtingidos.add(inimigo);
         if (typeof this.aoTocarSom === "function") {
           this.aoTocarSom("swordHit");

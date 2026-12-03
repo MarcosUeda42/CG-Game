@@ -1,3 +1,5 @@
+import { XP_CONFIG } from "./config.js";
+
 export default class UI {
   constructor(personagem) {
     this.personagem = personagem;
@@ -9,6 +11,10 @@ export default class UI {
     this.buffForca = document.getElementById("buff-forca");
     this.buffForcaTexto = document.getElementById("buff-forca-texto");
     this.buffForcaFill = document.getElementById("buff-forca-fill");
+    this.xpHud = document.getElementById("xp-hud");
+    this.xpFill = document.getElementById("xp-fill");
+    this.xpLevel = document.getElementById("xp-level");
+    this.xpTexto = document.getElementById("xp-texto");
 
     this.updatePlayerHealth();
   }
@@ -46,8 +52,33 @@ export default class UI {
     if (!this.healthFill) return;
 
     this.healthFill.style.width = pct + "%";
-    this.healthFill.style.background =
-      pct > 50 ? "#00ff00" : pct > 25 ? "#fb8c00" : "#ff0000";
+  }
+  updateProgressao(progressao) {
+    if (!progressao) return;
+
+    const estado = progressao.getEstado();
+    const nivelMaximo = estado.nivel >= XP_CONFIG.nivelMaximo;
+
+    if (this.xpLevel) {
+      this.xpLevel.textContent =
+        nivelMaximo ? "lv max" : `lv ${estado.nivel}`;
+    }
+
+    if (this.xpFill) {
+      const progresso =
+        !nivelMaximo && estado.xpProximoNivel > 0
+          ? (estado.xp / estado.xpProximoNivel) * 100
+          : 100;
+      this.xpFill.style.width = `${Math.max(0, Math.min(100, progresso))}%`;
+    }
+
+    if (this.xpTexto) {
+      this.xpTexto.classList.toggle("hidden", nivelMaximo);
+      if (!nivelMaximo) {
+        this.xpTexto.textContent =
+          `${estado.xp} / ${estado.xpProximoNivel} XP`;
+      }
+    }
   }
   updateScore(valor) {
     if (!this.scoreElement) return;
