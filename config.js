@@ -72,8 +72,8 @@ export const PLAYER_CONFIG = {
   },
 
   stamina: {
-    maxima: 100,
-    gastoCorrida: 20,
+    maxima: 60,
+    gastoCorrida: 15,
     regeneracao: 25,
     atrasoRegeneracao: 1.2,
     recuperacaoMinima: 25,
@@ -81,7 +81,7 @@ export const PLAYER_CONFIG = {
 
   defesa: {
     atraso: 0.15,
-    custoBloqueio: 30,
+    custoBloqueio: 20,
 
     hitbox: {
       largura: 1,
@@ -106,8 +106,8 @@ export const XP_CONFIG = {
   },
 
   recompensas: {
-    mago: 40,
-    tank: 70,
+    mago: 50,
+    tank: 60,
   },
 
   atributos: {
@@ -120,7 +120,7 @@ export const XP_CONFIG = {
     stamina: {
       nome: "Stamina",
       nivelMaximo: 20,
-      incremento: 10,
+      incremento: 12,
       valorMaximo: 300,
     },
     dano: {
@@ -138,8 +138,8 @@ export const XP_CONFIG = {
     velocidadeMovimento: {
       nome: "Velocidade de movimento",
       nivelMaximo: 20,
-      incremento: 0.04,
-      multiplicadorMaximo: 1.8,
+      incremento: 0.05,
+      multiplicadorMaximo: 2,
     },
   },
 };
@@ -290,7 +290,7 @@ export const POWERUP_CONFIG = {
   chanceStrength: 0.1,
 
   health: {
-    cura: 20,
+    cura: 30,
   },
 
   strength: {

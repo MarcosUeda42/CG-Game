@@ -120,10 +120,18 @@ class Jogo {
     this.ui.updateScore(this.pontuacao.getValor());
     this.historico = historico;
     this.pontuacaoRegistrada = false;
+    this.magosAbatidos = 0;
+    this.orcsAbatidos = 0;
 
     this.geradorInimigo = new GeradorInimigo(
       this.scene,
       (pontos, inimigo) => {
+        if (inimigo?.tipo === "mago") {
+          this.magosAbatidos++;
+        } else if (inimigo?.tipo === "tank") {
+          this.orcsAbatidos++;
+        }
+
         const novoValor = this.pontuacao.adicionar(pontos);
         this.ui.updateScore(novoValor);
         this.tocarEfeito(
@@ -314,6 +322,25 @@ class Jogo {
       nivelAtributo.className = "level-up-attribute-level";
       nivelAtributo.textContent = `LV${nivel}`;
       nome.appendChild(nivelAtributo);
+
+      const descricao = botao.querySelector(".level-up-desc");
+
+      switch (atributo) {
+        case "vida":
+          descricao.textContent = `+${cfg.incremento} HP`;
+          break;
+        case "stamina":
+          descricao.textContent = `+${cfg.incremento} stamina`;
+          break;
+        case "dano":
+          descricao.textContent =
+            `+${Number((cfg.incremento * 100).toFixed(2))}% de dano`;
+          break;
+        default:
+          descricao.textContent =
+            `+${Number((cfg.incremento * 100).toFixed(2))}% de velocidade`;
+          break;
+      }
 
       botao.classList.toggle(
         "hidden",
@@ -1062,7 +1089,13 @@ class Jogo {
     const pontosFinais = this.pontuacao.getValor();
 
     if (!this.pontuacaoRegistrada) {
-      this.historico.registrar(pontosFinais);
+      this.historico.registrar({
+        pontos: pontosFinais,
+        magos: this.magosAbatidos,
+        orcs: this.orcsAbatidos,
+        nivel: this.progressao.getEstado().nivel,
+        tempo: this.geradorInimigo.getTempoJogo(),
+      });
       this.pontuacaoRegistrada = true;
     }
 
@@ -1371,8 +1404,6 @@ class Jogo {
       this.pausado = true;
       this.audio.pararGrupo("jogo");
       this.audio.pararGrupo("aviso");
-      this.audio.pausarMusica();
-
       this.controles.teclas[DEBUG_CONFIG.tecla] = false;
 
       const debugFoiDesativado =
@@ -1429,7 +1460,6 @@ class Jogo {
           this.pausado = false;
           pauseMenu.classList.add("hidden");
 
-          this.audio.retomarMusica();
         }
       }
     });
@@ -1782,9 +1812,11 @@ window.addEventListener("DOMContentLoaded", () => {
   const historico = new HistoricoPontuacao();
 
   const renderizarHistorico = () => {
-    const registros = historico.getRegistros().reverse();
+    const registros = historico.getRegistros().sort(
+      (a, b) => new Date(b.data) - new Date(a.data),
+    );
 
-    historyList.innerHTML = "";
+    historyList.replaceChildren();
 
     if (registros.length === 0) {
       const mensagem = document.createElement("p");
@@ -1793,16 +1825,64 @@ window.addEventListener("DOMContentLoaded", () => {
       return;
     }
 
-    registros.forEach((registro) => {
+    const formatarTempo = (tempo) => {
+      if (!Number.isFinite(tempo)) return "—";
+
+      const horas = Math.floor(tempo / 3600);
+      const minutos = Math.floor((tempo % 3600) / 60);
+      const segundos = Math.floor(tempo % 60);
+
+      const mmss =
+        String(minutos).padStart(2, "0") + ":" +
+        String(segundos).padStart(2, "0");
+
+      return horas > 0 ? `${horas}:${mmss}` : mmss;
+    };
+
+    for (const registro of registros) {
       const item = document.createElement("div");
-      item.classList.add("history-item");
+      item.className = "history-item";
 
-      const data = new Date(registro.data).toLocaleString("pt-BR");
+      const cabecalho = document.createElement("div");
+      cabecalho.className = "history-item-header";
 
-      item.textContent = `${registro.pontos} pontos — ${data}`;
+      const pontos = document.createElement("strong");
+      pontos.className = "history-score";
+      pontos.textContent =
+        `${registro.pontos.toLocaleString("pt-BR")} pontos`;
 
+      const data = document.createElement("span");
+      data.className = "history-date";
+      data.textContent =
+        new Date(registro.data).toLocaleString("pt-BR");
+
+      cabecalho.append(data, pontos);
+
+      const stats = document.createElement("div");
+      stats.className = "history-stats";
+
+      const valores = [
+        ["Magos abatidos", registro.magos ?? "—"],
+        ["Orcs abatidos", registro.orcs ?? "—"],
+        ["Level", registro.nivel ?? "—"],
+        ["Tempo de Sobrevivência", formatarTempo(registro.tempo)],
+      ];
+
+      for (const [rotulo, valor] of valores) {
+        const stat = document.createElement("div");
+        const numero = document.createElement("strong");
+        const label = document.createElement("span");
+
+        numero.textContent = valor;
+        label.textContent = rotulo;
+
+        stat.append(numero, label);
+        stats.appendChild(stat);
+      }
+
+      item.append(cabecalho, stats);
       historyList.appendChild(item);
-    });
+    }
   };
 
   let iniciandoJogo = false;
