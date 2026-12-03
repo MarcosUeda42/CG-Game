@@ -220,9 +220,12 @@ export default class Personagem {
     this.atualizarHitboxAtaque();
 
     if (this.health <= 0) {
+      this.aoTocarSom?.("playerDeath");
       this.iniciarMorte();
       return true;
     }
+
+    this.aoTocarSom?.("playerHit");
 
     this.damageMode = true;
 

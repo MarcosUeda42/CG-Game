@@ -73,7 +73,7 @@ export const PLAYER_CONFIG = {
 
   stamina: {
     maxima: 100,
-    gastoCorrida: 15,
+    gastoCorrida: 20,
     regeneracao: 25,
     atrasoRegeneracao: 1.2,
     recuperacaoMinima: 25,
@@ -81,7 +81,7 @@ export const PLAYER_CONFIG = {
 
   defesa: {
     atraso: 0.15,
-    custoBloqueio: 20,
+    custoBloqueio: 30,
 
     hitbox: {
       largura: 1,
@@ -253,6 +253,7 @@ export const CAMERA_CONFIG = {
 
 export const AUDIO_CONFIG = {
   volumePadrao: 100,
+  expoenteVolume: 2,
   maxSonsSimultaneos: 32,
 
   efeitos: {
@@ -270,11 +271,11 @@ export const AUDIO_CONFIG = {
     },
     shieldHit: {
       arquivo: "shield-hit.ogg",
-      volume: 1.0,
+      volume: 0.8,
     },
     playerHit: {
       arquivo: "player-hit.ogg",
-      volume: 1.0,
+      volume: 0.7,
     },
     playerDeath: {
       arquivo: "player-death.ogg",
@@ -282,19 +283,19 @@ export const AUDIO_CONFIG = {
     },
     fireballCast: {
       arquivo: "fireball-cast.ogg",
-      volume: 1.0,
+      volume: 0.5,
     },
     fireballHit: {
       arquivo: "fireball-hit.ogg",
-      volume: 1.0,
+      volume: 0.9,
     },
     mageDeath: {
       arquivo: "mage-death.ogg",
-      volume: 1.0,
+      volume: 0.5,
     },
     orcChargeAttack: {
       arquivo: "orc-charge-attack.ogg",
-      volume: 1.0,
+      volume: 0.5,
     },
     orcAttackHit: {
       arquivo: "orc-attack-hit.ogg",
@@ -306,7 +307,7 @@ export const AUDIO_CONFIG = {
     },
     pickPowerup: {
       arquivo: "pick-powerup.ogg",
-      volume: 1.0,
+      volume: 0.8,
     },
     newRound: {
       arquivo: "new-round.ogg",
@@ -314,11 +315,11 @@ export const AUDIO_CONFIG = {
     },
     finalRound1: {
       arquivo: "finalround1.ogg",
-      volume: 0.5,
+      volume: 0.7,
     },
     finalRound2: {
       arquivo: "finalround2.ogg",
-      volume: 0.5,
+      volume: 0.7,
     },
     levelUp: {
       arquivo: "level-up.ogg",

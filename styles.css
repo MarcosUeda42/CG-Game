@@ -185,7 +185,10 @@ body {
   margin-bottom: 8px;
 }
 
-#mouse-sensitivity {
+#mouse-sensitivity,
+#audio-volume {
+  display: block;
+  box-sizing: border-box;
   width: 100%;
   margin: 4px 0;
   accent-color: #4c87af;

@@ -41,13 +41,10 @@ function salvarPreferencia(chave, valor) {
 // Personagem importado do MIXAMO Paladin W + Crouched Walking https://www.mixamo.com/#/
 // Inimigo Maynard + Magic Attack 01 (não é mais usado)
 class Jogo {
-  constructor(historico, aoReiniciar) {
+  constructor(historico, aoReiniciar, audio) {
     this.aoReiniciar = aoReiniciar;
-    const volumeSalvo = Number(
-      lerPreferencia("cg-game.volume", String(AUDIO_CONFIG.volumePadrao)),
-    );
-    this.audio = new GerenciadorAudio(volumeSalvo);
-    this.audio.preload();
+    this.audio = audio;
+    this.ultimoRoundSonoro = 0;
     this.eventos = new AbortController();
     this.animacaoId = null;
     this.encerrado = false;
@@ -94,12 +91,11 @@ class Jogo {
       this.cenario,
     );
     this.ui = new UI(this.personagem);
-    this.personagem.aoTocarSom = (nome) => {
-      this.audio.tocar(nome);
-    };
-    this.personagem.aoBloquear = () => {
-      this.audio.tocar("shieldHit");
-    };
+    this.personagem.aoTocarSom =
+      (nome) => this.tocarEfeito(nome);
+
+    this.personagem.aoBloquear =
+      () => this.tocarEfeito("shieldHit");
 
     this.pontuacao = new Pontuacao();
     this.ui.updateScore(this.pontuacao.getValor());
@@ -111,7 +107,7 @@ class Jogo {
       (pontos, inimigo) => {
         const novoValor = this.pontuacao.adicionar(pontos);
         this.ui.updateScore(novoValor);
-        this.audio.tocar(
+        this.tocarEfeito(
           inimigo?.tipo === "tank" ? "orcDeath" : "mageDeath",
         );
 
@@ -126,11 +122,8 @@ class Jogo {
           return false;
         }
 
-        const sobreviveu = this.personagem.dano(dano);
-        if (sobreviveu) {
-          this.audio.tocar(
-            this.personagem.getHealth() <= 0 ? "playerDeath" : "playerHit",
-          );
+        if (this.personagem.dano(dano)) {
+          this.tocarEfeito("orcAttackHit");
         }
 
         return true;
@@ -139,6 +132,7 @@ class Jogo {
         this.mostrarAvisoRound(roundAtual, roundFinal);
       },
       this.cenario.hitboxesParedes,
+      (nome) => this.tocarEfeito(nome),
     );
 
     this.tempoDebugEstado = 0;
@@ -222,16 +216,31 @@ class Jogo {
         this.scene,
         new THREE.Vector3(-2, 1.7, 3),
         POWERUP_CONFIG.health.cura,
-        () => this.audio.tocar("pickPowerup"),
+        () => this.tocarEfeito("pickPowerup"),
       ),
       new StrengthPowerUp(
         this.scene,
         new THREE.Vector3(2, 1.5, 3),
         POWERUP_CONFIG.strength.multiplicador,
         POWERUP_CONFIG.strength.duracao,
-        () => this.audio.tocar("pickPowerup"),
+        () => this.tocarEfeito("pickPowerup"),
       ),
     ];
+  }
+  tocarEfeito(nome) {
+    if (
+      this.encerrado ||
+      this.pausado ||
+      this.gameOver ||
+      !this.partidaIniciada
+    ) {
+      return false;
+    }
+
+    const grupo =
+      nome === "playerDeath" ? "morte" : "jogo";
+
+    return this.audio.tocar(nome, grupo);
   }
   ouvir(alvo, tipo, callback) {
     alvo.addEventListener(tipo, callback, {
@@ -244,6 +253,9 @@ class Jogo {
     this.encerrado = true;
     this.pausado = true;
     this.benchmark = null;
+    this.audio.pararGrupo("jogo");
+    this.audio.pararGrupo("aviso");
+    this.audio.pararGrupo("morte");
 
     this.eventos.abort();
 
@@ -271,7 +283,6 @@ class Jogo {
 
     this.cenario.descartarCeuNoturno();
     this.scene.clear();
-    this.audio.encerrar();
 
     const renderer = this.renderer.renderer;
 
@@ -291,10 +302,24 @@ class Jogo {
   }
   mostrarAvisoRound(round, roundFinal) {
     if (!this.avisoRound) return;
-    if (round >= roundFinal) {
-      this.audio.tocarSimultaneos(["finalRound1", "finalRound2"]);
-    } else {
-      this.audio.tocar("newRound");
+
+    if (
+      this.partidaIniciada &&
+      !this.pausado &&
+      !this.gameOver &&
+      !this.encerrado &&
+      round > this.ultimoRoundSonoro
+    ) {
+      this.ultimoRoundSonoro = round;
+
+      if (round >= roundFinal) {
+        this.audio.tocarSimultaneos(
+          ["finalRound1", "finalRound2"],
+          "aviso",
+        );
+      } else {
+        this.audio.tocar("newRound", "aviso");
+      }
     }
 
     if (this.avisoRoundTimer) {
@@ -584,7 +609,7 @@ class Jogo {
           this.scene,
           posicao,
           POWERUP_CONFIG.health.cura,
-          () => this.audio.tocar("pickPowerup"),
+          () => this.tocarEfeito("pickPowerup"),
         ),
       );
 
@@ -600,7 +625,7 @@ class Jogo {
           posicao,
           POWERUP_CONFIG.strength.multiplicador,
           POWERUP_CONFIG.strength.duracao,
-          () => this.audio.tocar("pickPowerup"),
+          () => this.tocarEfeito("pickPowerup"),
         ),
       );
     }
@@ -615,7 +640,13 @@ class Jogo {
     this.ouvir(
       document.getElementById("gameover-quit-button"),
       "click",
-      () => window.location.reload(),
+      (evento) => {
+        evento.currentTarget.disabled = true;
+
+        setTimeout(() => {
+          window.location.reload();
+        }, 250);
+      },
     );
   }
   configurarRestart() {
@@ -628,6 +659,8 @@ class Jogo {
   mostrarGameOver() {
     this.camera.modo = 1;
     this.gameOver = true;
+    this.audio.pararGrupo("jogo");
+    this.audio.pararGrupo("aviso");
     this.definirDebugMode(false);
     this.controles.liberarMouse();
 
@@ -771,12 +804,13 @@ class Jogo {
       document.getElementById("loading-status");
 
     status.textContent =
-      "Carregando modelos e texturas...";
+      "Carregando modelos, texturas e áudio...";
 
     await Promise.all([
       this.cenario.renderizar(),
       this.personagem.carregar(),
       this.geradorInimigo.promessaCarregamento,
+      this.audio.preload(),
       ...this.powerups.map(
         (p) => p.promessaCarregamento,
       ),
@@ -1021,6 +1055,8 @@ class Jogo {
       if (this.gameOver || this.pausado) return;
 
       this.pausado = true;
+      this.audio.pararGrupo("jogo");
+      this.audio.pararGrupo("aviso");
 
       this.controles.teclas[DEBUG_CONFIG.tecla] = false;
 
@@ -1076,7 +1112,11 @@ class Jogo {
     });
 
     this.ouvir(quitButton, "click", () => {
-      window.location.reload();
+      quitButton.disabled = true;
+
+      setTimeout(() => {
+        window.location.reload();
+      }, 250);
     });
   }
 
@@ -1168,37 +1208,48 @@ class Jogo {
 
     for (let i = this.projeteis.length - 1; i >= 0; i--) {
       const p = this.projeteis[i];
+
       p.atualizar(delta);
 
+      if (!p.ativo) {
+        this.projeteis.splice(i, 1);
+        continue;
+      }
+
       let atingiuObstaculo = false;
+
       for (const obstaculo of this.cenario.hitboxesParedes) {
         if (p.hitbox.intersectsBox(obstaculo)) {
+          this.tocarEfeito("fireballHit");
+
           p.destruir();
           this.projeteis.splice(i, 1);
           atingiuObstaculo = true;
           break;
         }
       }
+
       if (atingiuObstaculo) continue;
 
       if (this.personagem.bloquear(p.hitbox)) {
+        this.tocarEfeito("fireballHit");
+
         p.destruir();
         this.projeteis.splice(i, 1);
         continue;
       }
 
       if (p.hitbox.intersectsBox(this.personagem.hitbox)) {
-        const sobreviveu = this.personagem.dano(MAGE_CONFIG.projetil.dano);
-        if (sobreviveu) {
-          this.audio.tocar(
-            this.personagem.getHealth() <= 0 ? "playerDeath" : "fireballHit",
-          );
-        }
+        this.tocarEfeito("fireballHit");
+
+        this.personagem.dano(
+          MAGE_CONFIG.projetil.dano,
+        );
+
         p.destruir();
         this.projeteis.splice(i, 1);
         continue;
       }
-      if (!p.ativo) this.projeteis.splice(i, 1);
     }
 
     this.camera.atualizarPosicao(this.personagem.getPosition());
@@ -1219,6 +1270,75 @@ class Jogo {
 }
 
 window.addEventListener("DOMContentLoaded", () => {
+  const volumeSalvo = Number(
+    lerPreferencia(
+      "cg-game.volume",
+      String(AUDIO_CONFIG.volumePadrao),
+    ),
+  );
+
+  const audio = new GerenciadorAudio(volumeSalvo);
+
+  void audio.preload();
+
+  document.addEventListener(
+    "pointerdown",
+    (evento) => {
+      if (evento.isTrusted) {
+        void audio.desbloquear();
+      }
+    },
+    true,
+  );
+
+  document.addEventListener(
+    "keydown",
+    (evento) => {
+      if (evento.isTrusted) {
+        void audio.desbloquear();
+      }
+    },
+    true,
+  );
+
+  document.addEventListener(
+    "click",
+    (evento) => {
+      if (!evento.isTrusted) return;
+
+      const botao =
+        evento.target instanceof Element
+          ? evento.target.closest("button")
+          : null;
+
+      if (!botao || botao.disabled) return;
+
+      const instanteClique = performance.now();
+
+      const desbloqueio = audio.desbloquear();
+
+      if (audio.tocar("buttonClick", "interface")) {
+        return;
+      }
+
+      void Promise.all([
+        desbloqueio,
+        audio.carregar("buttonClick"),
+      ]).then(([desbloqueado, buffer]) => {
+        if (!desbloqueado || !buffer) return;
+
+        if (performance.now() - instanteClique > 500) {
+          return;
+        }
+
+        audio.tocar("buttonClick", "interface");
+      }).catch((erro) => {
+        console.warn("Falha no áudio do botão:", erro);
+      });
+    },
+    true,
+  );
+
   const startButton = document.getElementById("start-button");
   const titleScreen = document.getElementById("title-screen");
   const historyButton = document.getElementById("history-button");
@@ -1312,7 +1432,11 @@ window.addEventListener("DOMContentLoaded", () => {
     const inicioCarregamento = performance.now();
 
     try {
-      const jogo = new Jogo(historico, reiniciarJogo);
+      const jogo = new Jogo(
+        historico,
+        reiniciarJogo,
+        audio,
+      );
       jogoAtual = jogo;
 
       if (evento?.isTrusted) {

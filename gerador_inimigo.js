@@ -10,12 +10,14 @@ export default class GeradorInimigo {
     aoTankAtacar = null,
     aoMudarRound = null,
     hitboxesParedes = [],
+    aoTocarSom = null,
   ) {
     this.scene = scene;
     this.hitboxesParedes = hitboxesParedes;
     this.aoInimigoMorrer = aoInimigoMorrer;
     this.aoTankAtacar = aoTankAtacar;
     this.aoMudarRound = aoMudarRound;
+    this.aoTocarSom = aoTocarSom;
     this.inimigos = [];
     this.aoMedirSpawn = null;
     this.poolTanks = [];
@@ -71,6 +73,8 @@ export default class GeradorInimigo {
           }
         },
       );
+
+      tank.aoTocarSom = this.aoTocarSom;
 
       promessas.push(tank.carregar());
       this.poolTanks.push(tank);
@@ -358,6 +362,8 @@ export default class GeradorInimigo {
     );
 
     novoInimigo.aoMedirSpawn = this.aoMedirSpawn;
+    novoInimigo.aoTocarSom = this.aoTocarSom;
+
     novoInimigo.carregar();
     this.inimigos.push(novoInimigo);
 
