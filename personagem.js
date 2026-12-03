@@ -52,6 +52,7 @@ export default class Personagem {
     this.anguloInicialDefesa = 0;
     this.diferencaAngularDefesa = 0;
     this.aoBloquear = null;
+    this.aoTocarSom = null;
     this.hitboxDefesa = new OBB(
       new THREE.Vector3(),
       new THREE.Vector3(0, 0, 0),
@@ -219,9 +220,12 @@ export default class Personagem {
     this.atualizarHitboxAtaque();
 
     if (this.health <= 0) {
+      this.aoTocarSom?.("playerDeath");
       this.iniciarMorte();
       return true;
     }
+
+    this.aoTocarSom?.("playerHit");
 
     this.damageMode = true;
 
@@ -646,6 +650,9 @@ export default class Personagem {
   iniciarAtaque(indice, camera) {
     this.alvosAtingidos.clear();
     const passo = this.meleeStates[indice];
+    if (typeof this.aoTocarSom === "function") {
+      this.aoTocarSom("swordSwing");
+    }
     const acao = this.actions["Attack"];
     if (acao) {
       acao.setEffectiveTimeScale(this.velocidadeAtaque);
@@ -976,8 +983,12 @@ export default class Personagem {
       if (inimigo.isDead() || this.alvosAtingidos.has(inimigo)) continue;
       if (!this.hitboxAtaque.intersectsBox(inimigo.hitbox)) continue;
 
-      if (inimigo.dano(passo.dano * this.multiplicadorDano))
+      if (inimigo.dano(passo.dano * this.multiplicadorDano)) {
         this.alvosAtingidos.add(inimigo);
+        if (typeof this.aoTocarSom === "function") {
+          this.aoTocarSom("swordHit");
+        }
+      }
     }
   }
 }

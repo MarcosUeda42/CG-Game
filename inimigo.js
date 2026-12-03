@@ -38,6 +38,7 @@ export default class Inimigo {
   ) {
     this.tipo = "mago";
     this.aoMedirSpawn = null;
+    this.aoTocarSom = null;
     this.url = url;
     this.inimigo = null;
     this.mixer = null;
@@ -473,6 +474,8 @@ export default class Inimigo {
     this.attackMode = true;
     this.carregandoMagia = true;
     this.mudarAnimacao("MagicAttack");
+
+    this.aoTocarSom?.("fireballCast");
 
     const alvoTravado = alvoPos.clone();
     setTimeout(() => {

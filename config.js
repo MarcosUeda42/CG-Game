@@ -73,7 +73,7 @@ export const PLAYER_CONFIG = {
 
   stamina: {
     maxima: 100,
-    gastoCorrida: 15,
+    gastoCorrida: 20,
     regeneracao: 25,
     atrasoRegeneracao: 1.2,
     recuperacaoMinima: 25,
@@ -81,7 +81,7 @@ export const PLAYER_CONFIG = {
 
   defesa: {
     atraso: 0.15,
-    custoBloqueio: 20,
+    custoBloqueio: 30,
 
     hitbox: {
       largura: 1,
@@ -249,6 +249,108 @@ export const CAMERA_CONFIG = {
   zoomMinimo: 0.5,
   zoomMaximo: 1.3,
   sensibilidadeZoom: 0.001,
+};
+
+export const AUDIO_CONFIG = {
+  volumePadrao: 60,
+  expoenteVolume: 2,
+  maxSonsSimultaneos: 32,
+
+  efeitos: {
+    buttonClick: {
+      arquivo: "button-click.ogg",
+      volume: 1.0,
+    },
+    swordSwing: {
+      arquivo: "sword-swing.ogg",
+      volume: 1.0,
+    },
+    swordHit: {
+      arquivo: "sword-hit.ogg",
+      volume: 1.0,
+    },
+    shieldHit: {
+      arquivo: "shield-hit.ogg",
+      volume: 0.8,
+    },
+    playerHit: {
+      arquivo: "player-hit.ogg",
+      volume: 0.7,
+    },
+    playerDeath: {
+      arquivo: "player-death.ogg",
+      volume: 1.0,
+    },
+    fireballCast: {
+      arquivo: "fireball-cast.ogg",
+      volume: 0.5,
+    },
+    fireballHit: {
+      arquivo: "fireball-hit.ogg",
+      volume: 0.9,
+    },
+    mageDeath: {
+      arquivo: "mage-death.ogg",
+      volume: 0.5,
+    },
+    orcChargeAttack: {
+      arquivo: "orc-charge-attack.ogg",
+      volume: 0.5,
+    },
+    orcAttackHit: {
+      arquivo: "orc-attack-hit.ogg",
+      volume: 1.0,
+    },
+    orcDeath: {
+      arquivo: "orc-death.ogg",
+      volume: 1.0,
+    },
+    pickPowerup: {
+      arquivo: "pick-powerup.ogg",
+      volume: 0.8,
+    },
+    newRound: {
+      arquivo: "new-round.ogg",
+      volume: 1.0,
+    },
+    finalRound1: {
+      arquivo: "finalround1.ogg",
+      volume: 0.7,
+    },
+    finalRound2: {
+      arquivo: "finalround2.ogg",
+      volume: 0.7,
+    },
+    levelUp: {
+      arquivo: "level-up.ogg",
+      volume: 1.0,
+    },
+  },
+};
+
+export const MUSIC_CONFIG = {
+  volumePadrao: 30,
+  expoenteVolume: 2,
+  duracaoFade: 0.6,
+
+  faixas: {
+    menu: {
+      arquivo: "music-menu.ogg",
+      volume: 1.0,
+    },
+    rounds: {
+      arquivo: "music-rounds.ogg",
+      volume: 1.0,
+    },
+    finalRound: {
+      arquivo: "music-finalround.ogg",
+      volume: 1.0,
+    },
+    gameOver: {
+      arquivo: "music-gameover.ogg",
+      volume: 1.0,
+    },
+  },
 };
 
 export const DEBUG_CONFIG = {

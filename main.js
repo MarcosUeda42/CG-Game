@@ -10,8 +10,11 @@ import GeradorInimigo from "./gerador_inimigo.js";
 import UI from "./ui.js";
 import Pontuacao from "./pontuacao.js";
 import HistoricoPontuacao from "./historico_pontuacao.js";
+import GerenciadorAudio from "./audio.js";
 import { StrengthPowerUp, HealthPowerUp } from "./powerup.js";
 import {
+  AUDIO_CONFIG,
+  MUSIC_CONFIG,
   MAGE_CONFIG,
   POWERUP_CONFIG,
   SCENE_CONFIG,
@@ -39,8 +42,10 @@ function salvarPreferencia(chave, valor) {
 // Personagem importado do MIXAMO Paladin W + Crouched Walking https://www.mixamo.com/#/
 // Inimigo Maynard + Magic Attack 01 (não é mais usado)
 class Jogo {
-  constructor(historico, aoReiniciar) {
+  constructor(historico, aoReiniciar, audio) {
     this.aoReiniciar = aoReiniciar;
+    this.audio = audio;
+    this.ultimoRoundSonoro = 0;
     this.eventos = new AbortController();
     this.animacaoId = null;
     this.encerrado = false;
@@ -87,6 +92,11 @@ class Jogo {
       this.cenario,
     );
     this.ui = new UI(this.personagem);
+    this.personagem.aoTocarSom =
+      (nome) => this.tocarEfeito(nome);
+
+    this.personagem.aoBloquear =
+      () => this.tocarEfeito("shieldHit");
 
     this.pontuacao = new Pontuacao();
     this.ui.updateScore(this.pontuacao.getValor());
@@ -98,6 +108,9 @@ class Jogo {
       (pontos, inimigo) => {
         const novoValor = this.pontuacao.adicionar(pontos);
         this.ui.updateScore(novoValor);
+        this.tocarEfeito(
+          inimigo?.tipo === "tank" ? "orcDeath" : "mageDeath",
+        );
 
         this.tentarDroparPowerUp(inimigo);
       },
@@ -110,7 +123,9 @@ class Jogo {
           return false;
         }
 
-        this.personagem.dano(dano);
+        if (this.personagem.dano(dano)) {
+          this.tocarEfeito("orcAttackHit");
+        }
 
         return true;
       },
@@ -118,6 +133,7 @@ class Jogo {
         this.mostrarAvisoRound(roundAtual, roundFinal);
       },
       this.cenario.hitboxesParedes,
+      (nome) => this.tocarEfeito(nome),
     );
 
     this.tempoDebugEstado = 0;
@@ -201,14 +217,31 @@ class Jogo {
         this.scene,
         new THREE.Vector3(-2, 1.7, 3),
         POWERUP_CONFIG.health.cura,
+        () => this.tocarEfeito("pickPowerup"),
       ),
       new StrengthPowerUp(
         this.scene,
         new THREE.Vector3(2, 1.5, 3),
         POWERUP_CONFIG.strength.multiplicador,
         POWERUP_CONFIG.strength.duracao,
+        () => this.tocarEfeito("pickPowerup"),
       ),
     ];
+  }
+  tocarEfeito(nome) {
+    if (
+      this.encerrado ||
+      this.pausado ||
+      this.gameOver ||
+      !this.partidaIniciada
+    ) {
+      return false;
+    }
+
+    const grupo =
+      nome === "playerDeath" ? "morte" : "jogo";
+
+    return this.audio.tocar(nome, grupo);
   }
   ouvir(alvo, tipo, callback) {
     alvo.addEventListener(tipo, callback, {
@@ -221,6 +254,10 @@ class Jogo {
     this.encerrado = true;
     this.pausado = true;
     this.benchmark = null;
+    this.audio.pararGrupo("jogo");
+    this.audio.pararGrupo("aviso");
+    this.audio.pararGrupo("morte");
+    this.audio.pararMusica();
 
     this.eventos.abort();
 
@@ -267,6 +304,27 @@ class Jogo {
   }
   mostrarAvisoRound(round, roundFinal) {
     if (!this.avisoRound) return;
+
+    if (
+      this.partidaIniciada &&
+      !this.pausado &&
+      !this.gameOver &&
+      !this.encerrado &&
+      round > this.ultimoRoundSonoro
+    ) {
+      this.ultimoRoundSonoro = round;
+
+      if (round >= roundFinal) {
+        this.audio.definirMusica("finalRound");
+
+        this.audio.tocarSimultaneos(
+          ["finalRound1", "finalRound2"],
+          "aviso",
+        );
+      } else {
+        this.audio.tocar("newRound", "aviso");
+      }
+    }
 
     if (this.avisoRoundTimer) {
       clearTimeout(this.avisoRoundTimer);
@@ -551,7 +609,12 @@ class Jogo {
       posicao.y = 1.7;
 
       this.powerups.push(
-        new HealthPowerUp(this.scene, posicao, POWERUP_CONFIG.health.cura),
+        new HealthPowerUp(
+          this.scene,
+          posicao,
+          POWERUP_CONFIG.health.cura,
+          () => this.tocarEfeito("pickPowerup"),
+        ),
       );
 
       return;
@@ -566,6 +629,7 @@ class Jogo {
           posicao,
           POWERUP_CONFIG.strength.multiplicador,
           POWERUP_CONFIG.strength.duracao,
+          () => this.tocarEfeito("pickPowerup"),
         ),
       );
     }
@@ -580,7 +644,13 @@ class Jogo {
     this.ouvir(
       document.getElementById("gameover-quit-button"),
       "click",
-      () => window.location.reload(),
+      (evento) => {
+        evento.currentTarget.disabled = true;
+
+        setTimeout(() => {
+          window.location.reload();
+        }, 250);
+      },
     );
   }
   configurarRestart() {
@@ -593,6 +663,9 @@ class Jogo {
   mostrarGameOver() {
     this.camera.modo = 1;
     this.gameOver = true;
+    this.audio.pararGrupo("jogo");
+    this.audio.pararGrupo("aviso");
+    this.audio.definirMusica("gameOver");
     this.definirDebugMode(false);
     this.controles.liberarMouse();
 
@@ -736,12 +809,13 @@ class Jogo {
       document.getElementById("loading-status");
 
     status.textContent =
-      "Carregando modelos e texturas...";
+      "Carregando modelos, texturas e áudio...";
 
     await Promise.all([
       this.cenario.renderizar(),
       this.personagem.carregar(),
       this.geradorInimigo.promessaCarregamento,
+      this.audio.preload(),
       ...this.powerups.map(
         (p) => p.promessaCarregamento,
       ),
@@ -826,6 +900,7 @@ class Jogo {
     );
 
     this.ouvir(botao, "click", () => {
+      void this.audio.desbloquear();
       this.controles.capturarMouse();
     });
   }
@@ -841,6 +916,8 @@ class Jogo {
 
     this.partidaIniciada = true;
     this.pausado = false;
+
+    this.audio.definirMusica("rounds");
 
     this.gameOverEl.classList.remove("hidden");
 
@@ -895,83 +972,13 @@ class Jogo {
     const resumeButton = document.getElementById("resume-button");
     const quitButton = document.getElementById("quit-button");
 
-    const antialiasButton =
-      document.getElementById("antialias-button");
-
-    const sensitivitySlider =
-      document.getElementById("mouse-sensitivity");
-
-    const sensitivityValue =
-      document.getElementById("mouse-sensitivity-value");
-
-    const atualizarBotaoAntialias = () => {
-      const ativo = this.renderer.antialias;
-
-      antialiasButton.textContent =
-        `Antialiasing: ${ativo ? "Ativado" : "Desativado"}`;
-
-      antialiasButton.setAttribute(
-        "aria-pressed",
-        String(ativo),
-      );
-    };
-
-    atualizarBotaoAntialias();
-
-    sensitivitySlider.value = this.sensibilidadePercentual;
-
-    sensitivityValue.textContent =
-      `${this.sensibilidadePercentual}%`;
-
-    this.ouvir(antialiasButton, "click", () => {
-      if (!this.pausado || this.gameOver) return;
-
-      const ativo = !this.renderer.antialias;
-
-      try {
-        const novoCanvas = this.renderer.alterarAntialias(
-          ativo,
-          this.scene,
-          this.camera.camera,
-        );
-
-        this.controles.definirCanvas(novoCanvas);
-
-        salvarPreferencia(
-          "cg-game.antialias",
-          this.renderer.antialias,
-        );
-      } catch (erro) {
-        console.warn(
-          "Não foi possível alterar o antialiasing:",
-          erro,
-        );
-      }
-
-      atualizarBotaoAntialias();
-    });
-
-    this.ouvir(sensitivitySlider, "input", () => {
-      this.sensibilidadePercentual =
-        Number(sensitivitySlider.value);
-
-      this.camera.sensibilidadeMouse =
-        CAMERA_CONFIG.sensibilidadeMouse *
-        (this.sensibilidadePercentual / 100);
-
-      sensitivityValue.textContent =
-        `${this.sensibilidadePercentual}%`;
-
-      salvarPreferencia(
-        "cg-game.sensibilidadeMouse",
-        this.sensibilidadePercentual,
-      );
-    });
-
     const pausar = () => {
       if (this.gameOver || this.pausado) return;
 
       this.pausado = true;
+      this.audio.pararGrupo("jogo");
+      this.audio.pararGrupo("aviso");
+      this.audio.pausarMusica();
 
       this.controles.teclas[DEBUG_CONFIG.tecla] = false;
 
@@ -1007,6 +1014,8 @@ class Jogo {
         if (this.pausado && !this.gameOver) {
           this.pausado = false;
           pauseMenu.classList.add("hidden");
+
+          this.audio.retomarMusica();
         }
       }
     });
@@ -1027,7 +1036,11 @@ class Jogo {
     });
 
     this.ouvir(quitButton, "click", () => {
-      window.location.reload();
+      quitButton.disabled = true;
+
+      setTimeout(() => {
+        window.location.reload();
+      }, 250);
     });
   }
 
@@ -1119,32 +1132,48 @@ class Jogo {
 
     for (let i = this.projeteis.length - 1; i >= 0; i--) {
       const p = this.projeteis[i];
+
       p.atualizar(delta);
 
+      if (!p.ativo) {
+        this.projeteis.splice(i, 1);
+        continue;
+      }
+
       let atingiuObstaculo = false;
+
       for (const obstaculo of this.cenario.hitboxesParedes) {
         if (p.hitbox.intersectsBox(obstaculo)) {
+          this.tocarEfeito("fireballHit");
+
           p.destruir();
           this.projeteis.splice(i, 1);
           atingiuObstaculo = true;
           break;
         }
       }
+
       if (atingiuObstaculo) continue;
 
       if (this.personagem.bloquear(p.hitbox)) {
+        this.tocarEfeito("fireballHit");
+
         p.destruir();
         this.projeteis.splice(i, 1);
         continue;
       }
 
       if (p.hitbox.intersectsBox(this.personagem.hitbox)) {
-        this.personagem.dano(MAGE_CONFIG.projetil.dano);
+        this.tocarEfeito("fireballHit");
+
+        this.personagem.dano(
+          MAGE_CONFIG.projetil.dano,
+        );
+
         p.destruir();
         this.projeteis.splice(i, 1);
         continue;
       }
-      if (!p.ativo) this.projeteis.splice(i, 1);
     }
 
     this.camera.atualizarPosicao(this.personagem.getPosition());
@@ -1165,6 +1194,151 @@ class Jogo {
 }
 
 window.addEventListener("DOMContentLoaded", () => {
+  const menuBackground =
+    document.getElementById("menu-background");
+
+  const menuVideo =
+    document.getElementById("menu-background-video");
+
+  menuVideo.muted = true;
+  menuVideo.defaultMuted = true;
+
+  function reproduzirVideoMenu() {
+    if (
+      menuBackground.classList.contains("hidden")
+    ) {
+      return;
+    }
+
+    if (!menuVideo.paused) return;
+
+    const reproducao = menuVideo.play();
+
+    if (reproducao) {
+      reproducao.catch((erro) => {
+        if (erro.name !== "AbortError") {
+          console.warn(
+            "Não foi possível reproduzir o vídeo do menu:",
+            erro,
+          );
+        }
+      });
+    }
+  }
+
+  function ocultarVideoMenu() {
+    menuVideo.pause();
+
+    menuBackground.classList.add("hidden");
+  }
+
+  reproduzirVideoMenu();
+
+  document.addEventListener(
+    "pointerdown",
+    (evento) => {
+      if (evento.isTrusted) {
+        reproduzirVideoMenu();
+      }
+    },
+    true,
+  );
+
+  const volumeSalvo = Number(
+    lerPreferencia(
+      "cg-game.volume",
+      String(AUDIO_CONFIG.volumePadrao),
+    ),
+  );
+
+  const volumeMusicaSalvo = Number(
+    lerPreferencia(
+      "cg-game.volumeMusica",
+      String(MUSIC_CONFIG.volumePadrao),
+    ),
+  );
+
+  const audio = new GerenciadorAudio(
+    volumeSalvo,
+    volumeMusicaSalvo,
+  );
+
+  void audio.preload();
+
+  audio.definirMusica("menu");
+
+  const ativarAudio = () => {
+    const desbloqueio = audio.desbloquear();
+
+    audio.sincronizarMusica();
+
+    return desbloqueio.then((desbloqueado) => {
+      if (desbloqueado) {
+        audio.sincronizarMusica();
+      }
+
+      return desbloqueado;
+    });
+  };
+
+  document.addEventListener(
+    "pointerdown",
+    (evento) => {
+      if (evento.isTrusted) {
+        void ativarAudio();
+      }
+    },
+    true,
+  );
+
+  document.addEventListener(
+    "keydown",
+    (evento) => {
+      if (evento.isTrusted) {
+        void ativarAudio();
+      }
+    },
+    true,
+  );
+
+  document.addEventListener(
+    "click",
+    (evento) => {
+      if (!evento.isTrusted) return;
+
+      const desbloqueio = ativarAudio();
+
+      const botao =
+        evento.target instanceof Element
+          ? evento.target.closest("button")
+          : null;
+
+      if (!botao || botao.disabled) return;
+
+      const instanteClique = performance.now();
+
+      if (audio.tocar("buttonClick", "interface")) {
+        return;
+      }
+
+      void Promise.all([
+        desbloqueio,
+        audio.carregar("buttonClick"),
+      ]).then(([desbloqueado, buffer]) => {
+        if (!desbloqueado || !buffer) return;
+
+        if (performance.now() - instanteClique > 500) {
+          return;
+        }
+
+        audio.tocar("buttonClick", "interface");
+      }).catch((erro) => {
+        console.warn("Falha no áudio do botão:", erro);
+      });
+    },
+    true,
+  );
+
   const startButton = document.getElementById("start-button");
   const titleScreen = document.getElementById("title-screen");
   const historyButton = document.getElementById("history-button");
@@ -1200,6 +1374,374 @@ window.addEventListener("DOMContentLoaded", () => {
   let iniciandoJogo = false;
   let jogoAtual = null;
 
+  const settingsButton =
+    document.getElementById("settings-button");
+
+  const settingsScreen =
+    document.getElementById("settings-screen");
+
+  const settingsBackButton =
+    document.getElementById("settings-back-button");
+
+  const settingsSlot =
+    document.getElementById("settings-slot");
+
+  const sharedSettings =
+    document.getElementById("shared-settings");
+
+  const pauseContent =
+    document.querySelector("#pause-menu .pause-content");
+
+  const restartButton =
+    document.getElementById("restart-button");
+
+  const antialiasButton =
+    document.getElementById("antialias-button");
+
+  const sensitivitySlider =
+    document.getElementById("mouse-sensitivity");
+
+  const sensitivityValue =
+    document.getElementById("mouse-sensitivity-value");
+
+  const volumeSlider =
+    document.getElementById("audio-volume");
+
+  const volumeValue =
+    document.getElementById("audio-volume-value");
+
+  const audioMuteButton =
+    document.getElementById("audio-mute-button");
+
+  const musicaSlider =
+    document.getElementById("music-volume");
+
+  const musicaValue =
+    document.getElementById("music-volume-value");
+
+  const musicMuteButton =
+    document.getElementById("music-mute-button");
+
+  let antialias =
+    lerPreferencia(
+      "cg-game.antialias",
+      "true",
+    ) !== "false";
+
+  const sensibilidadeSalva = Number(
+    lerPreferencia(
+      "cg-game.sensibilidadeMouse",
+      "100",
+    ),
+  );
+
+  let sensibilidadePercentual =
+    Number.isFinite(sensibilidadeSalva)
+      ? THREE.MathUtils.clamp(
+          sensibilidadeSalva,
+          50,
+          150,
+        )
+      : 100;
+
+  function lerUltimoVolume(chave, padrao) {
+    const valor = Number(
+      lerPreferencia(chave, String(padrao)),
+    );
+
+    if (!Number.isFinite(valor) || valor <= 0) {
+      return padrao;
+    }
+
+    return Math.min(100, valor);
+  }
+
+  const controlesVolume = [
+    {
+      slider: volumeSlider,
+      valor: volumeValue,
+      botao: audioMuteButton,
+
+      descricao: "efeitos",
+
+      chave: "cg-game.volume",
+      chaveUltimo: "cg-game.ultimoVolumeSFX",
+
+      ultimoVolume:
+        audio.volumeGeral > 0
+          ? audio.volumeGeral
+          : lerUltimoVolume(
+              "cg-game.ultimoVolumeSFX",
+              AUDIO_CONFIG.volumePadrao,
+            ),
+
+      obterVolume: () => audio.volumeGeral,
+
+      definirVolume: (volume) =>
+        audio.definirVolume(volume),
+    },
+
+    {
+      slider: musicaSlider,
+      valor: musicaValue,
+      botao: musicMuteButton,
+
+      descricao: "música",
+
+      chave: "cg-game.volumeMusica",
+      chaveUltimo: "cg-game.ultimoVolumeMusica",
+
+      ultimoVolume:
+        audio.volumeMusica > 0
+          ? audio.volumeMusica
+          : lerUltimoVolume(
+              "cg-game.ultimoVolumeMusica",
+              MUSIC_CONFIG.volumePadrao,
+            ),
+
+      obterVolume: () => audio.volumeMusica,
+
+      definirVolume: (volume) =>
+        audio.definirVolumeMusica(volume),
+    },
+  ];
+
+  function atualizarControleVolume(controle) {
+    const volume = controle.obterVolume();
+    const mutado = volume === 0;
+
+    controle.slider.value = volume;
+
+    controle.valor.textContent =
+      `${volume}%`;
+
+    controle.botao.textContent =
+      mutado ? "🔇" : "🔊";
+
+    controle.botao.classList.toggle(
+      "muted",
+      mutado,
+    );
+
+    controle.botao.setAttribute(
+      "aria-pressed",
+      String(mutado),
+    );
+
+    const descricao = mutado
+      ? `Reativar ${controle.descricao}`
+      : `Silenciar ${controle.descricao}`;
+
+    controle.botao.title = descricao;
+
+    controle.botao.setAttribute(
+      "aria-label",
+      descricao,
+    );
+  }
+
+  function aplicarVolume(controle, volume) {
+    const anterior = controle.obterVolume();
+
+    controle.definirVolume(volume);
+
+    const aplicado = controle.obterVolume();
+
+    if (aplicado > 0) {
+      controle.ultimoVolume = aplicado;
+    } else if (anterior > 0) {
+      controle.ultimoVolume = anterior;
+    }
+
+    salvarPreferencia(
+      controle.chave,
+      aplicado,
+    );
+
+    salvarPreferencia(
+      controle.chaveUltimo,
+      controle.ultimoVolume,
+    );
+
+    atualizarControleVolume(controle);
+  }
+
+  for (const controle of controlesVolume) {
+    controle.slider.addEventListener(
+      "input",
+      () => {
+        aplicarVolume(
+          controle,
+          Number(controle.slider.value),
+        );
+      },
+    );
+
+    controle.botao.addEventListener(
+      "click",
+      () => {
+        const volume = controle.obterVolume();
+
+        aplicarVolume(
+          controle,
+          volume > 0
+            ? 0
+            : controle.ultimoVolume,
+        );
+      },
+    );
+  }
+
+  function atualizarAntialias() {
+    antialiasButton.textContent =
+      `Antialiasing: ${
+        antialias ? "Ativado" : "Desativado"
+      }`;
+
+    antialiasButton.setAttribute(
+      "aria-pressed",
+      String(antialias),
+    );
+  }
+
+  function atualizarSensibilidade() {
+    sensitivitySlider.value =
+      sensibilidadePercentual;
+
+    sensitivityValue.textContent =
+      `${sensibilidadePercentual}%`;
+  }
+
+  function atualizarConfiguracoes() {
+    atualizarAntialias();
+    atualizarSensibilidade();
+
+    for (const controle of controlesVolume) {
+      atualizarControleVolume(controle);
+    }
+  }
+
+  antialiasButton.addEventListener(
+    "click",
+    () => {
+      const novoEstado = !antialias;
+
+      if (jogoAtual) {
+        if (
+          !jogoAtual.pausado ||
+          jogoAtual.gameOver ||
+          jogoAtual.encerrado
+        ) {
+          return;
+        }
+
+        try {
+          const novoCanvas =
+            jogoAtual.renderer.alterarAntialias(
+              novoEstado,
+              jogoAtual.scene,
+              jogoAtual.camera.camera,
+            );
+
+          jogoAtual.controles.definirCanvas(
+            novoCanvas,
+          );
+
+          antialias =
+            jogoAtual.renderer.antialias;
+        } catch (erro) {
+          console.warn(
+            "Não foi possível alterar o antialiasing:",
+            erro,
+          );
+
+          antialias =
+            jogoAtual.renderer.antialias;
+        }
+      } else {
+        antialias = novoEstado;
+      }
+
+      salvarPreferencia(
+        "cg-game.antialias",
+        antialias,
+      );
+
+      atualizarAntialias();
+    },
+  );
+
+  sensitivitySlider.addEventListener(
+    "input",
+    () => {
+      sensibilidadePercentual =
+        Number(sensitivitySlider.value);
+
+      if (jogoAtual && !jogoAtual.encerrado) {
+        jogoAtual.sensibilidadePercentual =
+          sensibilidadePercentual;
+
+        jogoAtual.camera.sensibilidadeMouse =
+          CAMERA_CONFIG.sensibilidadeMouse *
+          (sensibilidadePercentual / 100);
+      }
+
+      salvarPreferencia(
+        "cg-game.sensibilidadeMouse",
+        sensibilidadePercentual,
+      );
+
+      atualizarSensibilidade();
+    },
+  );
+
+  function devolverPainelParaPausa() {
+    pauseContent.insertBefore(
+      sharedSettings,
+      restartButton,
+    );
+  }
+
+  function abrirConfiguracoes() {
+    if (jogoAtual || iniciandoJogo) return;
+
+    settingsSlot.appendChild(
+      sharedSettings,
+    );
+
+    atualizarConfiguracoes();
+
+    titleScreen.classList.add("hidden");
+
+    settingsScreen.classList.remove(
+      "hidden",
+    );
+  }
+
+  function fecharConfiguracoes() {
+    settingsScreen.classList.add(
+      "hidden",
+    );
+
+    devolverPainelParaPausa();
+
+    titleScreen.classList.remove(
+      "hidden",
+    );
+  }
+
+  settingsButton.addEventListener(
+    "click",
+    abrirConfiguracoes,
+  );
+
+  settingsBackButton.addEventListener(
+    "click",
+    fecharConfiguracoes,
+  );
+
+  atualizarConfiguracoes();
+
   const reiniciarJogo = (evento) => {
     if (iniciandoJogo || !jogoAtual) return;
 
@@ -1212,6 +1754,12 @@ window.addEventListener("DOMContentLoaded", () => {
   const iniciarJogo = async (evento) => {
     if (iniciandoJogo) return;
     iniciandoJogo = true;
+
+    ocultarVideoMenu();
+
+    settingsScreen.classList.add("hidden");
+
+    devolverPainelParaPausa();
 
     document.getElementById("pause-menu")
       .classList.add("hidden");
@@ -1258,7 +1806,11 @@ window.addEventListener("DOMContentLoaded", () => {
     const inicioCarregamento = performance.now();
 
     try {
-      const jogo = new Jogo(historico, reiniciarJogo);
+      const jogo = new Jogo(
+        historico,
+        reiniciarJogo,
+        audio,
+      );
       jogoAtual = jogo;
 
       if (evento?.isTrusted) {
@@ -1286,6 +1838,7 @@ window.addEventListener("DOMContentLoaded", () => {
       }
 
       console.error("Erro na inicialização:", erro);
+      audio.pararMusica();
 
       document.getElementById("loading-title")
         .textContent = "Erro de carregamento";
@@ -1309,7 +1862,9 @@ window.addEventListener("DOMContentLoaded", () => {
     }
   };
 
-  startButton.addEventListener("click", iniciarJogo);
+  startButton.addEventListener("click", (evento) => {
+    void iniciarJogo(evento);
+  });
   historyButton.addEventListener("click", () => {
     renderizarHistorico();
 

@@ -69,6 +69,7 @@ export default class InimigoTank {
     aoDesativar = null,
   ) {
     this.tipo = "tank";
+    this.aoTocarSom = null;
     this.url = url;
     this.inimigo = null;
     this.pivot = new THREE.Group();
@@ -529,6 +530,8 @@ export default class InimigoTank {
     this.preparacaoAtaqueAtiva = true;
     this.superarmaduraAtiva = configPreparacao.superarmadura;
     this.tempoPausaAtaque = excedente;
+
+    this.aoTocarSom?.("orcChargeAttack");
 
     if (this.tempoPausaAtaque >= configPreparacao.duracaoPausa) {
       this.encerrarPreparacaoAtaque(
