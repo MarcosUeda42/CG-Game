@@ -106,8 +106,8 @@ export const XP_CONFIG = {
   },
 
   recompensas: {
-    mago: 50,
-    tank: 60,
+    mago: 60,
+    tank: 70,
   },
 
   atributos: {
