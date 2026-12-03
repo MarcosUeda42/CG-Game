@@ -56,6 +56,7 @@ export default class Inimigo {
     this.damageMode = false;
     this.attackMode = false;
     this.tempoDano = 0;
+    this.disparoPendente = null;
 
     this.cooldownAtaque = MAGE_CONFIG.ataque.cooldown;
     this.tempoDesdeUltimoAtaque =
@@ -150,6 +151,8 @@ export default class Inimigo {
 
     this.health = Math.max(0, this.health - valor);
     this.desenharBarra();
+    this.cancelarDisparoPendente();
+    this.attackMode = false;
 
     if (this.health <= 0) {
       this.registrarMorte();
@@ -157,8 +160,6 @@ export default class Inimigo {
     }
 
     this.damageMode = true;
-    this.carregandoMagia = false;
-    this.attackMode = false;
 
     const acaoDano = this.actions["Damage"];
 
@@ -318,7 +319,7 @@ export default class Inimigo {
   remover() {
     if (this.removido) return;
     this.removido = true;
-    this.carregandoMagia = false;
+    this.cancelarDisparoPendente();
     this.attackMode = false;
 
     if (this.mixer && this.inimigo) {
@@ -352,6 +353,8 @@ export default class Inimigo {
     }
 
     if (!this.inimigo || !target) return;
+
+    this.atualizarDisparoPendente(delta, listaProjeteis);
 
     if (this.damageMode) {
       this.tempoDano -= delta;
@@ -413,7 +416,7 @@ export default class Inimigo {
       this.tempoRecuperacaoAposDano <= 0
     ) {
       if (this.estaNaFrente(target)) {
-        this.dispararBolaDeFogo(target, listaProjeteis);
+        this.dispararBolaDeFogo(target);
         this.tempoDesdeUltimoAtaque = 0;
       } else this.girarParaAlvo(target, delta);
     }
@@ -453,8 +456,13 @@ export default class Inimigo {
     this.hitbox.max.copy(centro).add(metade);
   }
   terminarDisparo() {
+    this.cancelarDisparoPendente();
     this.attackMode = false;
     this.mudarAnimacao("Idle");
+  }
+  cancelarDisparoPendente() {
+    this.disparoPendente = null;
+    this.carregandoMagia = false;
   }
   girarParaAlvo(
     alvoPos,
@@ -474,43 +482,62 @@ export default class Inimigo {
 
     this.inimigo.quaternion.slerp(quatAlvo, Math.min(1, velocidade * delta));
   }
-  dispararBolaDeFogo(alvoPos, listaProjeteis) {
-    const ATRASO_MS = MAGE_CONFIG.ataque.atrasoProjecao;
-
+  dispararBolaDeFogo(alvoPos) {
     this.attackMode = true;
     this.carregandoMagia = true;
     this.mudarAnimacao("MagicAttack");
 
     this.aoTocarSom?.("fireballCast");
 
-    const alvoTravado = alvoPos.clone();
-    setTimeout(() => {
-      this.carregandoMagia = false;
+    this.disparoPendente = {
+      alvo: alvoPos.clone(),
+      restante: MAGE_CONFIG.ataque.atrasoProjecao / 1000,
+    };
+  }
+  atualizarDisparoPendente(delta, listaProjeteis) {
+    if (!this.disparoPendente) return;
 
-      if (!this.attackMode || this.damageMode || this.health <= 0) return;
+    this.disparoPendente.restante = Math.max(
+      0,
+      this.disparoPendente.restante - delta,
+    );
 
-      const origem = this.getPosicaoMao();
+    if (this.disparoPendente.restante > 0) return;
 
-      const alvo = this._tmpAlvoProjeteil.copy(alvoTravado).setY(origem.y);
-      const direcao = this._tmpDirecaoProjeteil.subVectors(alvo, origem);
-      if (direcao.lengthSq() < 0.0001) return;
+    const alvoTravado = this.disparoPendente.alvo;
+    this.disparoPendente = null;
+    this.carregandoMagia = false;
 
-      const anguloDesvio =
-        (Math.random() - 0.5) * Math.PI * MAGE_CONFIG.ataque.desvioMaximo;
-      direcao.applyAxisAngle(this._tmpAxisY, anguloDesvio).normalize();
+    if (
+      !this.attackMode ||
+      this.damageMode ||
+      this.health <= 0 ||
+      this.removido ||
+      !this.inimigo
+    ) {
+      return;
+    }
 
-      this.particulas?.explosao(origem, 25, 2.5, 0.5);
-      listaProjeteis.push(
-        new Projetil(
-          this.scene,
-          origem,
-          direcao,
-          MAGE_CONFIG.projetil.velocidade,
-          MAGE_CONFIG.projetil.tempoVida,
-          this.danoProjetil,
-        ),
-      );
-    }, ATRASO_MS);
+    const origem = this.getPosicaoMao();
+    const alvo = this._tmpAlvoProjeteil.copy(alvoTravado).setY(origem.y);
+    const direcao = this._tmpDirecaoProjeteil.subVectors(alvo, origem);
+    if (direcao.lengthSq() < 0.0001) return;
+
+    const anguloDesvio =
+      (Math.random() - 0.5) * Math.PI * MAGE_CONFIG.ataque.desvioMaximo;
+    direcao.applyAxisAngle(this._tmpAxisY, anguloDesvio).normalize();
+
+    this.particulas?.explosao(origem, 25, 2.5, 0.5);
+    listaProjeteis.push(
+      new Projetil(
+        this.scene,
+        origem,
+        direcao,
+        MAGE_CONFIG.projetil.velocidade,
+        MAGE_CONFIG.projetil.tempoVida,
+        this.danoProjetil,
+      ),
+    );
   }
   getPosition() {
     if (this.inimigo) {

@@ -8,6 +8,8 @@ import Controles from "./controles.js";
 import Renderer from "./renderer.js";
 import GeradorInimigo from "./gerador_inimigo.js";
 import UI from "./ui.js";
+import Progressao from "./progressao.js";
+import FeedbackXP from "./feedback_xp.js";
 import Pontuacao from "./pontuacao.js";
 import HistoricoPontuacao from "./historico_pontuacao.js";
 import GerenciadorAudio from "./audio.js";
@@ -19,6 +21,7 @@ import {
   SCENE_CONFIG,
   CAMERA_CONFIG,
   DEBUG_CONFIG,
+  XP_CONFIG,
 } from "./config.js";
 
 function lerPreferencia(chave, padrao) {
@@ -49,6 +52,7 @@ class Jogo {
     this.animacaoId = null;
     this.encerrado = false;
     this.partidaIniciada = false;
+    this.levelUpAtivo = false;
 
     // inicializa a cena
     this.scene = new THREE.Scene();
@@ -91,6 +95,11 @@ class Jogo {
       this.cenario,
     );
     this.ui = new UI(this.personagem);
+    this.progressao = new Progressao();
+    this.feedbackXP = new FeedbackXP(this.scene);
+    this.levelUpScreen = document.getElementById("level-up-screen");
+    this.levelUpScreen.classList.add("hidden");
+    this.ui.updateProgressao(this.progressao);
     this.personagem.aoTocarSom =
       (nome) => this.tocarEfeito(nome);
 
@@ -112,6 +121,7 @@ class Jogo {
         );
 
         this.tentarDroparPowerUp(inimigo);
+        this.receberExperiencia(inimigo);
       },
       (hitboxAtaque, dano) => {
         if (this.personagem.bloquear(hitboxAtaque)) {
@@ -164,7 +174,13 @@ class Jogo {
       display: "none",
       position: "fixed",
       left: "15px",
-      bottom: "15px",
+      top: "58px",
+      bottom: "auto",
+      maxWidth: "calc(100vw - 30px)",
+      maxHeight: "calc(100vh - 200px)",
+      boxSizing: "border-box",
+      overflowY: "auto",
+      overflowWrap: "anywhere",
       zIndex: "1000",
       padding: "10px 14px",
       background: "rgba(0, 0, 0, 0.65)",
@@ -247,6 +263,183 @@ class Jogo {
       signal: this.eventos.signal,
     });
   }
+  receberExperiencia(inimigo) {
+    if (
+      !inimigo ||
+      this.encerrado ||
+      this.gameOver
+    ) {
+      return;
+    }
+
+    const quantidade = this.progressao.adicionarXP(inimigo.tipo);
+    if (quantidade <= 0) return;
+
+    this.ui.updateProgressao(this.progressao);
+    this.feedbackXP.mostrar(inimigo, quantidade);
+  }
+  renderizarLevelUp() {
+    const pontosPendentes = this.progressao.getPontosPendentes();
+    const titulo = document.getElementById("level-up-title");
+    const continuar = document.getElementById("level-up-continue");
+    const nivelAlcancado =
+      pontosPendentes > 0
+        ? this.progressao.nivel - pontosPendentes + 1
+        : this.progressao.nivel;
+    titulo.textContent = `Level ${nivelAlcancado}`;
+
+    for (const botao of this.levelUpScreen.querySelectorAll(
+      "[data-level-up-attribute]",
+    )) {
+      const atributo = botao.dataset.levelUpAttribute;
+      const cfg = XP_CONFIG.atributos[atributo];
+      const nivel = this.progressao.getNivelAtributo(atributo);
+      const maximoAtingido =
+        nivel >=
+        this.progressao.getNivelMaximoAtributo(atributo);
+      const nome = botao.querySelector(".level-up-name");
+      nome.textContent = `${cfg.nome} `;
+
+      const nivelAtributo = document.createElement("span");
+      nivelAtributo.className = "level-up-attribute-level";
+      nivelAtributo.textContent = `LV${nivel}`;
+      nome.appendChild(nivelAtributo);
+
+      const descricao = botao.querySelector(".level-up-desc");
+
+      switch (atributo) {
+        case "vida":
+          descricao.textContent = `+${cfg.incremento} HP`;
+          break;
+
+        case "stamina":
+          descricao.textContent =
+            `+${cfg.incremento} stamina`;
+          break;
+
+        case "dano":
+          descricao.textContent =
+            `+${Number((cfg.incremento * 100).toFixed(2))}% de dano`;
+          break;
+
+        default:
+          descricao.textContent =
+            `+${Number((cfg.incremento * 100).toFixed(2))}% de velocidade`;
+          break;
+      }
+
+      botao.classList.toggle(
+        "hidden",
+        maximoAtingido || pontosPendentes <= 0,
+      );
+      botao.disabled =
+        pontosPendentes <= 0 || maximoAtingido;
+    }
+
+    continuar.classList.toggle("hidden", pontosPendentes > 0);
+  }
+  abrirLevelUp() {
+    if (
+      this.levelUpAtivo ||
+      this.gameOver ||
+      this.personagem.morto ||
+      this.progressao.getPontosPendentes() <= 0
+    ) {
+      return;
+    }
+
+    this.levelUpAtivo = true;
+    this.pausado = true;
+    this.audio.pararGrupo("jogo");
+    this.audio.pararGrupo("aviso");
+    this.audio.pausarMusica();
+    this.controles.teclas = {};
+    this.controles.mousePressionado = false;
+    this.controles.mouseDireitoPressionado = false;
+    document.getElementById("pause-menu").classList.add("hidden");
+
+    this.renderizarLevelUp();
+    this.levelUpScreen.classList.remove("hidden");
+    this.audio.tocar("levelUp", "levelup");
+    this.controles.liberarMouse();
+  }
+  escolherAtributo(atributo) {
+    const pontosPendentes = this.progressao.getPontosPendentes();
+    const nivelAtual = this.progressao.getNivelAtributo(atributo);
+    const nivelMaximo =
+      this.progressao.getNivelMaximoAtributo(atributo);
+
+    if (pontosPendentes <= 0 || nivelAtual >= nivelMaximo) return;
+
+    const novoNivel = nivelAtual + 1;
+    if (!this.personagem.aplicarEvolucao(atributo, novoNivel)) {
+      console.error(
+        `Não foi possível aplicar a evolução do atributo "${atributo}".`,
+      );
+      return;
+    }
+
+    const nivelDistribuido =
+      this.progressao.distribuirPonto(atributo);
+    if (nivelDistribuido !== novoNivel) {
+      console.error(
+        `A progressão do atributo "${atributo}" ficou inconsistente.`,
+      );
+      return;
+    }
+
+    this.ui.updatePlayerHealth();
+    this.ui.updatePlayerStamina();
+    this.ui.updateProgressao(this.progressao);
+    this.renderizarLevelUp();
+
+    if (this.progressao.getPontosPendentes() === 0) {
+      this.controles.capturarMouse();
+    }
+  }
+  retomarAposLevelUp() {
+    if (
+      !this.levelUpAtivo ||
+      this.gameOver ||
+      this.progressao.getPontosPendentes() > 0
+    ) {
+      return;
+    }
+
+    this.levelUpAtivo = false;
+    this.pausado = false;
+    this.levelUpScreen.classList.add("hidden");
+    this.controles.teclas = {};
+    this.controles.mousePressionado = false;
+    this.controles.mouseDireitoPressionado = false;
+    this.clock.getDelta();
+    this.personagem.clock.getDelta();
+    this.audio.retomarMusica();
+  }
+  configurarLevelUp() {
+    for (const botao of this.levelUpScreen.querySelectorAll(
+      "[data-level-up-attribute]",
+    )) {
+      this.ouvir(botao, "click", (evento) => {
+        if (!evento.isTrusted || !this.levelUpAtivo) return;
+
+        this.escolherAtributo(
+          evento.currentTarget.dataset.levelUpAttribute,
+        );
+      });
+    }
+
+    this.ouvir(
+      document.getElementById("level-up-continue"),
+      "click",
+      (evento) => {
+        if (!evento.isTrusted || !this.levelUpAtivo) return;
+        if (this.progressao.getPontosPendentes() > 0) return;
+
+        this.controles.capturarMouse();
+      },
+    );
+  }
   encerrar() {
     if (this.encerrado) return;
 
@@ -256,7 +449,11 @@ class Jogo {
     this.audio.pararGrupo("jogo");
     this.audio.pararGrupo("aviso");
     this.audio.pararGrupo("morte");
+    this.audio.pararGrupo("levelup");
     this.audio.pararMusica();
+    this.levelUpAtivo = false;
+    this.levelUpScreen.classList.add("hidden");
+    this.feedbackXP.clear();
 
     this.eventos.abort();
 
@@ -593,12 +790,60 @@ class Jogo {
           `Orc (spawn): ${atributosOrc.vidaMaxima} HP / ${atributosOrc.dano} DMG<br>`
         : "";
 
+    const progressao = this.progressao;
+    const estadoProgressao = progressao.getEstado();
+    const nivelPlayer =
+      estadoProgressao.nivel >= XP_CONFIG.nivelMaximo
+        ? "MAX"
+        : estadoProgressao.nivel;
+    const xpNecessaria = estadoProgressao.xpProximoNivel;
+    const textoXp =
+      nivelPlayer === "MAX"
+        ? "MAX"
+        : `${estadoProgressao.xp} / ${xpNecessaria}`;
+
+    const textoAtributos = Object.entries(
+      XP_CONFIG.atributos,
+    )
+      .map(([chave, cfg]) => {
+        const nivel = estadoProgressao.niveisAtributos[chave];
+        const bonus = nivel * cfg.incremento;
+        let bonusFormatado;
+
+        switch (chave) {
+          case "vida":
+            bonusFormatado = `+${bonus} HP`;
+            break;
+          case "stamina":
+            bonusFormatado = `+${bonus}`;
+            break;
+          default:
+            bonusFormatado =
+              `+${Math.round(bonus * 100)}%`;
+            break;
+        }
+
+        return (
+          `${cfg.nome}: LV${nivel}` +
+          ` | ${bonusFormatado}<br>`
+        );
+      })
+      .join("");
+
+    const textoProgressao =
+      `<hr style="border:0;border-top:1px solid #555">` +
+      `<span style="color:${XP_CONFIG.corFeedback}">` +
+      `Player Level: ${nivelPlayer}<br>` +
+      `XP: ${textoXp}<br>` +
+      `</span>` +
+      textoAtributos;
+
     this.debugEstadoJogo.innerHTML =
       `Round: ${textoRound}<br>` +
       `Tempo de Jogo: ${this.formatarTempo(tempoJogo)}<br>` +
       `Tempo do Round: ${this.formatarTempo(tempoRound)}<br>` +
       textoDificuldade +
-      `Total Inimigos: ${limite}<br>` +
+      `Qtd Máxima de Inimigos: ${limite}<br>` +
       `Qtd de Magos: ${magos}<br>` +
       `Qtd de Orcs: ${tanks}<br>` +
       `FPS: ${this.fpsMedio.toFixed(1)}<br>` +
@@ -613,7 +858,8 @@ class Jogo {
        this.benchmark
          ? `${Math.floor(this.benchmark.tempo)}/${this.benchmark.duracao}s`
          : "Inativo"
-      }`;
+      }` +
+      textoProgressao;
   }
   tentarDroparPowerUp(inimigo) {
     if (!inimigo) return;
@@ -679,8 +925,12 @@ class Jogo {
   mostrarGameOver() {
     this.camera.modo = 1;
     this.gameOver = true;
+    this.levelUpAtivo = false;
+    this.levelUpScreen.classList.add("hidden");
+    this.feedbackXP.clear();
     this.audio.pararGrupo("jogo");
     this.audio.pararGrupo("aviso");
+    this.audio.pararGrupo("levelup");
     this.audio.definirMusica("gameOver");
     this.definirDebugMode(false);
     this.controles.liberarMouse();
@@ -699,6 +949,7 @@ class Jogo {
     document.getElementById("stamina-bar").classList.add("hidden");
     document.getElementById("health-bar").classList.add("hidden");
     document.getElementById("buff-forca").classList.add("hidden");
+    document.getElementById("xp-hud").classList.add("hidden");
     document.getElementById("score").classList.add("hidden");
     this.removerInimigos();
   }
@@ -950,6 +1201,7 @@ class Jogo {
     for (const id of [
       "health-bar",
       "stamina-bar",
+      "xp-hud",
       "score",
     ]) {
       document.getElementById(id)
@@ -964,6 +1216,7 @@ class Jogo {
     this.controles.mouseDireitoPressionado = false;
 
     this.configurarPausa();
+    this.configurarLevelUp();
     this.configurarGameOver();
     this.configurarRestart();
 
@@ -989,7 +1242,7 @@ class Jogo {
     const quitButton = document.getElementById("quit-button");
 
     const pausar = () => {
-      if (this.gameOver || this.pausado) return;
+      if (this.gameOver || this.pausado || this.levelUpAtivo) return;
 
       this.pausado = true;
       this.audio.pararGrupo("jogo");
@@ -1012,7 +1265,13 @@ class Jogo {
     };
 
     const tentarRetomar = () => {
-      if (this.gameOver || !this.pausado) return;
+      if (
+        this.gameOver ||
+        !this.pausado ||
+        this.levelUpAtivo
+      ) {
+        return;
+      }
 
       this.controles.capturarMouse();
     };
@@ -1023,9 +1282,18 @@ class Jogo {
         this.renderer.getDOMElement();
 
       if (!mouseCapturado) {
+        if (this.levelUpAtivo) return;
+
         if (!this.gameOver) {
           pausar();
         }
+      } else if (this.levelUpAtivo) {
+        if (this.progressao.getPontosPendentes() > 0) {
+          this.controles.liberarMouse();
+          return;
+        }
+
+        this.retomarAposLevelUp();
       } else {
         if (this.pausado && !this.gameOver) {
           this.pausado = false;
@@ -1040,7 +1308,7 @@ class Jogo {
       const titleScreen = document.getElementById("title-screen");
       const jogoRodando = titleScreen.classList.contains("hidden");
 
-      if (!jogoRodando || this.gameOver) return;
+      if (!jogoRodando || this.gameOver || this.levelUpAtivo) return;
 
       if (e.code === "Escape" && this.pausado) {
         tentarRetomar();
@@ -1075,7 +1343,12 @@ class Jogo {
 
     if (this.pausado) {
       this.clock.getDelta();
-      if (this.benchmark && this.benchmark.amostras.length > 0) {
+      this.personagem.clock.getDelta();
+      if (
+        this.benchmark &&
+        this.benchmark.amostras.length > 0 &&
+        !this.levelUpAtivo
+      ) {
         this.benchmark = null;
         console.warn("Benchmark cancelado por pausa.");
       }
@@ -1190,6 +1463,14 @@ class Jogo {
       }
     }
 
+    if (this.personagem.morto && !this.gameOver) {
+      this.mostrarGameOver();
+    }
+
+    if (!this.gameOver) {
+      this.feedbackXP.atualizar(delta);
+    }
+
     this.camera.atualizarPosicao(this.personagem.getPosition());
     this.renderer.draw(this.scene, this.camera.camera);
     this.coletarBenchmark(delta, instanteFrame);
@@ -1197,6 +1478,15 @@ class Jogo {
     this.ui.updatePlayerHealth();
     this.ui.updatePlayerStamina();
     this.ui.updateBuffForca();
+
+    if (
+      !this.gameOver &&
+      !this.personagem.morto &&
+      this.progressao.getPontosPendentes() > 0 &&
+      !this.levelUpAtivo
+    ) {
+      this.abrirLevelUp();
+    }
   };
 
   removerInimigos() {
@@ -1786,11 +2076,14 @@ window.addEventListener("DOMContentLoaded", () => {
     for (const id of [
       "health-bar",
       "stamina-bar",
+      "xp-hud",
       "score",
       "buff-forca",
     ]) {
       document.getElementById(id).classList.add("hidden");
     }
+    document.getElementById("level-up-screen")
+      .classList.add("hidden");
 
     document.getElementById("loading-title").textContent =
       "Carregando";

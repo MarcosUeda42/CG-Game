@@ -179,6 +179,117 @@
         <button id="quit-button">Voltar ao Menu</button>
       </div>
     </div>
+    <div
+      id="level-up-screen"
+      class="hidden"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="level-up-title"
+    >
+      <div class="level-up-content">
+        <h1 id="level-up-title">Level 1</h1>
+        <div class="level-up-options">
+          <button type="button" data-level-up-attribute="vida">
+            <span class="level-up-icon" aria-hidden="true">
+              <svg
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+              >
+                <path
+                  d="M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.7l-1.1-1.1a5.5 5.5 0 0 0-7.8 7.8l1.1 1.1L12 21l7.8-7.5 1.1-1.1a5.5 5.5 0 0 0-.1-7.8Z"
+                />
+              </svg>
+            </span>
+            <span class="level-up-text">
+              <strong class="level-up-name">Vitalidade</strong>
+              <span class="level-up-desc">+20 HP</span>
+            </span>
+          </button>
+          <button type="button" data-level-up-attribute="stamina">
+            <span class="level-up-icon" aria-hidden="true">
+              <svg
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+              >
+                <rect x="3" y="7" width="17" height="10" rx="2" />
+                <path d="M22 10v4M7 10v4M11 10v4M15 10v4" />
+              </svg>
+            </span>
+            <span class="level-up-text">
+              <strong class="level-up-name">Resistência</strong>
+              <span class="level-up-desc">+10 stamina</span>
+            </span>
+          </button>
+          <button type="button" data-level-up-attribute="dano">
+            <span class="level-up-icon" aria-hidden="true">
+              <svg
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+              >
+                <path d="m14 3 7-2-2 7-10 10-5-5L14 3Z" />
+                <path d="m4 13-2 2 7 7 2-2M14 5l5 5" />
+              </svg>
+            </span>
+            <span class="level-up-text">
+              <strong class="level-up-name">Dano</strong>
+              <span class="level-up-desc">+5% de dano</span>
+            </span>
+          </button>
+          <button type="button" data-level-up-attribute="velocidadeAtaque">
+            <span class="level-up-icon" aria-hidden="true">
+              <svg
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+              >
+                <path d="m13 2-3 9h6l-5 11 1-9H6l7-11Z" />
+              </svg>
+            </span>
+            <span class="level-up-text">
+              <strong class="level-up-name">Velocidade de ataque</strong>
+              <span class="level-up-desc">+4% de velocidade</span>
+            </span>
+          </button>
+          <button type="button" data-level-up-attribute="velocidadeMovimento">
+            <span class="level-up-icon" aria-hidden="true">
+              <svg
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+              >
+                <path d="M7 3v7c0 2-2 3-4 3l-1 6h19v-3c-3 0-5-1-7-3l-2-2V3H7Z" />
+                <path d="M2 19h19" />
+              </svg>
+            </span>
+            <span class="level-up-text">
+              <strong class="level-up-name">Velocidade de movimento</strong>
+              <span class="level-up-desc">+3% de velocidade</span>
+            </span>
+          </button>
+        </div>
+        <button id="level-up-continue" class="hidden" type="button">
+          Continuar
+        </button>
+      </div>
+    </div>
     <div id="game-over">
       <div id="game-over-spot"></div>
       <div id="game-over-content">
@@ -195,6 +306,13 @@
     </div>
     <div id="health-bar" class="hidden"><div id="health-fill"></div></div>
     <div id="stamina-bar" class="hidden"><div id="stamina-fill"></div></div>
+    <div id="xp-hud" class="hidden" aria-label="Progresso de experiência">
+      <div id="xp-hud-heading">
+        <span id="xp-level">lv 0</span>
+        <span id="xp-texto">0 / 60 XP</span>
+      </div>
+      <div id="xp-bar"><div id="xp-fill"></div></div>
+    </div>
     <div id="buff-forca" class="hidden">
       <span id="buff-forca-icone">⚔</span>
       <div id="buff-forca-info">

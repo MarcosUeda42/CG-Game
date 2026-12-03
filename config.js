@@ -94,6 +94,51 @@ export const PLAYER_CONFIG = {
 
 };
 
+export const XP_CONFIG = {
+  xpInicial: 100,
+  incrementoXPPorNivel: 6,
+  nivelMaximo: 100,
+  corFeedback: "#55d66b",
+
+  recompensas: {
+    mago: 40,
+    tank: 70,
+  },
+
+  atributos: {
+    vida: {
+      nome: "Vida",
+      nivelMaximo: 20,
+      incremento: 15,
+      valorMaximo: 400,
+    },
+    stamina: {
+      nome: "Stamina",
+      nivelMaximo: 20,
+      incremento: 10,
+      valorMaximo: 300,
+    },
+    dano: {
+      nome: "Dano",
+      nivelMaximo: 20,
+      incremento: 0.03,
+      multiplicadorMaximo: 1.6,
+    },
+    velocidadeAtaque: {
+      nome: "Velocidade de ataque",
+      nivelMaximo: 20,
+      incremento: 0.04,
+      multiplicadorMaximo: 1.8,
+    },
+    velocidadeMovimento: {
+      nome: "Velocidade de movimento",
+      nivelMaximo: 20,
+      incremento: 0.04,
+      multiplicadorMaximo: 1.8,
+    },
+  },
+};
+
 export const MAGE_CONFIG = {
   healthMax: 100,
 
@@ -236,8 +281,8 @@ export const SPAWN_CONFIG = {
 };
 
 export const POWERUP_CONFIG = {
-  chanceHealth: 0.15,
-  chanceStrength: 0.15,
+  chanceHealth: 0.1,
+  chanceStrength: 0.1,
 
   health: {
     cura: 20,
