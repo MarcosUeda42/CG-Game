@@ -431,7 +431,7 @@ export const SCENE_CONFIG = {
   },
 
   benchmark: {
-    automatico: true,
+    automatico: false,
     duracao: 120,
   },
 };
