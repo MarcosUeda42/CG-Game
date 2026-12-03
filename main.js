@@ -14,6 +14,7 @@ import GerenciadorAudio from "./audio.js";
 import { StrengthPowerUp, HealthPowerUp } from "./powerup.js";
 import {
   AUDIO_CONFIG,
+  MUSIC_CONFIG,
   MAGE_CONFIG,
   POWERUP_CONFIG,
   SCENE_CONFIG,
@@ -256,6 +257,7 @@ class Jogo {
     this.audio.pararGrupo("jogo");
     this.audio.pararGrupo("aviso");
     this.audio.pararGrupo("morte");
+    this.audio.pararMusica();
 
     this.eventos.abort();
 
@@ -313,6 +315,8 @@ class Jogo {
       this.ultimoRoundSonoro = round;
 
       if (round >= roundFinal) {
+        this.audio.definirMusica("finalRound");
+
         this.audio.tocarSimultaneos(
           ["finalRound1", "finalRound2"],
           "aviso",
@@ -661,6 +665,7 @@ class Jogo {
     this.gameOver = true;
     this.audio.pararGrupo("jogo");
     this.audio.pararGrupo("aviso");
+    this.audio.pararMusica();
     this.definirDebugMode(false);
     this.controles.liberarMouse();
 
@@ -912,6 +917,8 @@ class Jogo {
     this.partidaIniciada = true;
     this.pausado = false;
 
+    this.audio.definirMusica("rounds");
+
     this.gameOverEl.classList.remove("hidden");
 
     this.ui.updatePlayerHealth();
@@ -977,6 +984,12 @@ class Jogo {
     const volumeSlider = document.getElementById("audio-volume");
     const volumeValue = document.getElementById("audio-volume-value");
 
+    const musicaSlider =
+      document.getElementById("music-volume");
+
+    const musicaValue =
+      document.getElementById("music-volume-value");
+
     const atualizarBotaoAntialias = () => {
       const ativo = this.renderer.antialias;
 
@@ -998,6 +1011,11 @@ class Jogo {
 
     volumeSlider.value = this.audio.volumeGeral;
     volumeValue.textContent = `${this.audio.volumeGeral}%`;
+
+    musicaSlider.value = this.audio.volumeMusica;
+
+    musicaValue.textContent =
+      `${this.audio.volumeMusica}%`;
 
     this.ouvir(antialiasButton, "click", () => {
       if (!this.pausado || this.gameOver) return;
@@ -1051,12 +1069,26 @@ class Jogo {
       salvarPreferencia("cg-game.volume", volume);
     });
 
+    this.ouvir(musicaSlider, "input", () => {
+      const volume = Number(musicaSlider.value);
+
+      this.audio.definirVolumeMusica(volume);
+
+      musicaValue.textContent = `${volume}%`;
+
+      salvarPreferencia(
+        "cg-game.volumeMusica",
+        volume,
+      );
+    });
+
     const pausar = () => {
       if (this.gameOver || this.pausado) return;
 
       this.pausado = true;
       this.audio.pararGrupo("jogo");
       this.audio.pararGrupo("aviso");
+      this.audio.pausarMusica();
 
       this.controles.teclas[DEBUG_CONFIG.tecla] = false;
 
@@ -1092,6 +1124,8 @@ class Jogo {
         if (this.pausado && !this.gameOver) {
           this.pausado = false;
           pauseMenu.classList.add("hidden");
+
+          this.audio.retomarMusica();
         }
       }
     });
@@ -1277,15 +1311,41 @@ window.addEventListener("DOMContentLoaded", () => {
     ),
   );
 
-  const audio = new GerenciadorAudio(volumeSalvo);
+  const volumeMusicaSalvo = Number(
+    lerPreferencia(
+      "cg-game.volumeMusica",
+      String(MUSIC_CONFIG.volumePadrao),
+    ),
+  );
+
+  const audio = new GerenciadorAudio(
+    volumeSalvo,
+    volumeMusicaSalvo,
+  );
 
   void audio.preload();
+
+  audio.definirMusica("menu");
+
+  const ativarAudio = () => {
+    const desbloqueio = audio.desbloquear();
+
+    audio.sincronizarMusica();
+
+    return desbloqueio.then((desbloqueado) => {
+      if (desbloqueado) {
+        audio.sincronizarMusica();
+      }
+
+      return desbloqueado;
+    });
+  };
 
   document.addEventListener(
     "pointerdown",
     (evento) => {
       if (evento.isTrusted) {
-        void audio.desbloquear();
+        void ativarAudio();
       }
     },
     true,
@@ -1295,7 +1355,7 @@ window.addEventListener("DOMContentLoaded", () => {
     "keydown",
     (evento) => {
       if (evento.isTrusted) {
-        void audio.desbloquear();
+        void ativarAudio();
       }
     },
     true,
@@ -1306,6 +1366,8 @@ window.addEventListener("DOMContentLoaded", () => {
     (evento) => {
       if (!evento.isTrusted) return;
 
+      const desbloqueio = ativarAudio();
+
       const botao =
         evento.target instanceof Element
           ? evento.target.closest("button")
@@ -1314,8 +1376,6 @@ window.addEventListener("DOMContentLoaded", () => {
       if (!botao || botao.disabled) return;
 
       const instanteClique = performance.now();
-
-      const desbloqueio = audio.desbloquear();
 
       if (audio.tocar("buttonClick", "interface")) {
         return;
@@ -1464,6 +1524,7 @@ window.addEventListener("DOMContentLoaded", () => {
       }
 
       console.error("Erro na inicialização:", erro);
+      audio.pararMusica();
 
       document.getElementById("loading-title")
         .textContent = "Erro de carregamento";

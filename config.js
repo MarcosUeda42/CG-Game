@@ -328,6 +328,27 @@ export const AUDIO_CONFIG = {
   },
 };
 
+export const MUSIC_CONFIG = {
+  volumePadrao: 40,
+  expoenteVolume: 2,
+  duracaoFade: 0.6,
+
+  faixas: {
+    menu: {
+      arquivo: "music-menu.ogg",
+      volume: 1.0,
+    },
+    rounds: {
+      arquivo: "music-rounds.ogg",
+      volume: 1.0,
+    },
+    finalRound: {
+      arquivo: "music-finalround.ogg",
+      volume: 1.0,
+    },
+  },
+};
+
 export const DEBUG_CONFIG = {
   tecla: "KeyT",
   camada: 1,

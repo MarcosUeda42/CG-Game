@@ -1,9 +1,24 @@
-import { AUDIO_CONFIG } from "./config.js";
+import {
+  AUDIO_CONFIG,
+  MUSIC_CONFIG,
+} from "./config.js";
 
 export default class GerenciadorAudio {
-  constructor(volumeInicial = AUDIO_CONFIG.volumePadrao) {
+  constructor(
+    volumeInicial = AUDIO_CONFIG.volumePadrao,
+    volumeMusicaInicial = MUSIC_CONFIG.volumePadrao,
+  ) {
     this.context = null;
     this.masterGain = null;
+    this.musicGain = null;
+
+    this.volumeMusica =
+      this.normalizarVolumeMusica(volumeMusicaInicial);
+
+    this.musicas = new Map();
+    this.musicaDesejada = null;
+    this.musicaAtual = null;
+    this.musicaPausada = false;
 
     this.buffers = new Map();
     this.carregamentos = new Map();
@@ -34,6 +49,376 @@ export default class GerenciadorAudio {
       this.context = null;
       this.masterGain = null;
       this.disponivel = false;
+    }
+
+    if (this.disponivel && this.context) {
+      this.prepararMusicas();
+    }
+  }
+
+  normalizarVolumeMusica(volume) {
+    if (!Number.isFinite(volume)) {
+      return MUSIC_CONFIG.volumePadrao;
+    }
+
+    return Math.max(0, Math.min(100, volume));
+  }
+
+  calcularGanhoMusica() {
+    return Math.pow(
+      this.volumeMusica / 100,
+      MUSIC_CONFIG.expoenteVolume,
+    );
+  }
+
+  definirVolumeMusica(volume) {
+    this.volumeMusica =
+      this.normalizarVolumeMusica(volume);
+
+    if (!this.musicGain || !this.context) return;
+
+    const agora = this.context.currentTime;
+
+    this.musicGain.gain.cancelScheduledValues(agora);
+
+    this.musicGain.gain.setTargetAtTime(
+      this.calcularGanhoMusica(),
+      agora,
+      0.02,
+    );
+  }
+
+  prepararMusicas() {
+    if (!this.context || this.musicGain) return;
+
+    try {
+      this.musicGain = this.context.createGain();
+
+      this.musicGain.gain.value =
+        this.calcularGanhoMusica();
+
+      this.musicGain.connect(
+        this.context.destination,
+      );
+    } catch (erro) {
+      console.warn(
+        "Falha ao inicializar volume musical:",
+        erro,
+      );
+
+      this.musicGain = null;
+      return;
+    }
+
+    for (const [nome, cfg] of Object.entries(
+      MUSIC_CONFIG.faixas,
+    )) {
+      try {
+        const elemento = new Audio();
+
+        elemento.preload = "auto";
+        elemento.loop = true;
+        elemento.volume = 1;
+
+        const source =
+          this.context.createMediaElementSource(
+            elemento,
+          );
+
+        const gain = this.context.createGain();
+
+        gain.gain.value = 0;
+
+        source.connect(gain);
+        gain.connect(this.musicGain);
+
+        const registro = {
+          nome,
+          cfg,
+          elemento,
+          source,
+          gain,
+          timerFade: null,
+          tentativa: null,
+        };
+
+        elemento.addEventListener("error", () => {
+          console.warn(
+            `Falha ao carregar música "${nome}".`,
+            elemento.error,
+          );
+        });
+
+        this.musicas.set(nome, registro);
+
+        elemento.src = `./audio/${cfg.arquivo}`;
+      } catch (erro) {
+        console.warn(
+          `Falha ao preparar música "${nome}":`,
+          erro,
+        );
+      }
+    }
+  }
+
+  ajustarFadeMusica(registro, destino, duracao) {
+    const agora = this.context.currentTime;
+    const parametro = registro.gain.gain;
+
+    if (
+      typeof parametro.cancelAndHoldAtTime ===
+      "function"
+    ) {
+      parametro.cancelAndHoldAtTime(agora);
+    } else {
+      const ganhoAtual = parametro.value;
+
+      parametro.cancelScheduledValues(agora);
+
+      parametro.setValueAtTime(
+        ganhoAtual,
+        agora,
+      );
+    }
+
+    if (duracao <= 0) {
+      parametro.setValueAtTime(
+        destino,
+        agora,
+      );
+    } else {
+      parametro.linearRampToValueAtTime(
+        destino,
+        agora + duracao,
+      );
+    }
+  }
+
+  pararFaixaMusical(registro, reiniciar = true) {
+    if (!registro) return;
+
+    clearTimeout(registro.timerFade);
+    registro.timerFade = null;
+    registro.tentativa = null;
+
+    registro.elemento.pause();
+
+    this.ajustarFadeMusica(
+      registro,
+      0,
+      0,
+    );
+
+    if (reiniciar) {
+      try {
+        registro.elemento.currentTime = 0;
+      } catch {
+        // O arquivo pode não estar carregado.
+      }
+    }
+  }
+
+  desvanecerMusica(registro) {
+    if (!registro) return;
+
+    clearTimeout(registro.timerFade);
+    registro.timerFade = null;
+    registro.tentativa = null;
+
+    const duracao = Math.max(
+      0,
+      MUSIC_CONFIG.duracaoFade,
+    );
+
+    if (
+      registro.elemento.paused ||
+      duracao === 0
+    ) {
+      this.pararFaixaMusical(registro);
+      return;
+    }
+
+    this.ajustarFadeMusica(
+      registro,
+      0,
+      duracao,
+    );
+
+    registro.timerFade = setTimeout(() => {
+      if (this.musicaAtual === registro) return;
+
+      this.pararFaixaMusical(registro);
+    }, duracao * 1000 + 30);
+  }
+
+  definirMusica(nome) {
+    if (!this.musicas.has(nome)) return false;
+
+    if (this.musicaDesejada !== nome) {
+      const registro = this.musicas.get(nome);
+
+      this.pararFaixaMusical(registro);
+
+      this.musicaDesejada = nome;
+      this.musicaPausada = false;
+    }
+
+    return this.sincronizarMusica();
+  }
+
+  sincronizarMusica() {
+    if (
+      !this.disponivel ||
+      !this.context ||
+      !this.musicGain ||
+      this.musicaPausada ||
+      !this.musicaDesejada
+    ) {
+      return false;
+    }
+
+    const registro = this.musicas.get(
+      this.musicaDesejada,
+    );
+
+    if (!registro) return false;
+
+    if (
+      this.musicaAtual === registro &&
+      (
+        registro.tentativa ||
+        !registro.elemento.paused
+      )
+    ) {
+      return true;
+    }
+
+    const anterior = this.musicaAtual;
+
+    // Interrompe faixas residuais de transições
+    // anteriores, mantendo apenas a atual e
+    // a próxima música.
+    for (const outra of this.musicas.values()) {
+      if (
+        outra !== registro &&
+        outra !== anterior
+      ) {
+        this.pararFaixaMusical(outra);
+      }
+    }
+
+    this.musicaAtual = registro;
+
+    if (anterior && anterior !== registro) {
+      this.desvanecerMusica(anterior);
+    }
+
+    clearTimeout(registro.timerFade);
+    registro.timerFade = null;
+
+    this.ajustarFadeMusica(
+      registro,
+      0,
+      0,
+    );
+
+    const tentativa = {};
+    registro.tentativa = tentativa;
+
+    const confirmarReproducao = () => {
+      if (registro.tentativa !== tentativa) {
+        return;
+      }
+
+      registro.tentativa = null;
+
+      if (
+        this.musicaAtual !== registro ||
+        this.musicaPausada ||
+        this.musicaDesejada !== registro.nome
+      ) {
+        return;
+      }
+
+      this.ajustarFadeMusica(
+        registro,
+        registro.cfg.volume,
+        MUSIC_CONFIG.duracaoFade,
+      );
+    };
+
+    const tratarFalha = (erro) => {
+      if (registro.tentativa !== tentativa) {
+        return;
+      }
+
+      registro.tentativa = null;
+
+      if (this.musicaAtual === registro) {
+        this.musicaAtual = null;
+
+        this.pararFaixaMusical(
+          registro,
+          false,
+        );
+      }
+
+      if (
+        erro?.name !== "NotAllowedError" &&
+        erro?.name !== "AbortError"
+      ) {
+        console.warn(
+          `Falha ao reproduzir "${registro.nome}":`,
+          erro,
+        );
+      }
+    };
+
+    try {
+      // play() é chamado diretamente, permitindo
+      // o desbloqueio durante um gesto do usuário.
+      const reproducao = registro.elemento.play();
+
+      Promise.resolve(reproducao)
+        .then(confirmarReproducao)
+        .catch(tratarFalha);
+
+      return true;
+    } catch (erro) {
+      tratarFalha(erro);
+      return false;
+    }
+  }
+
+  pausarMusica() {
+    this.musicaPausada = true;
+
+    for (const registro of this.musicas.values()) {
+      const preservarPosicao =
+        registro.nome === this.musicaDesejada;
+
+      this.pararFaixaMusical(
+        registro,
+        !preservarPosicao,
+      );
+    }
+
+    this.musicaAtual = null;
+  }
+
+  retomarMusica() {
+    this.musicaPausada = false;
+
+    return this.sincronizarMusica();
+  }
+
+  pararMusica() {
+    this.musicaDesejada = null;
+    this.musicaAtual = null;
+    this.musicaPausada = false;
+
+    for (const registro of this.musicas.values()) {
+      this.pararFaixaMusical(registro);
     }
   }
 

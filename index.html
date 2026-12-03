@@ -97,6 +97,28 @@
               <span>100%</span>
             </div>
           </div>
+
+          <div class="sensitivity-control">
+            <label for="music-volume">
+              Volume da música:
+              <span id="music-volume-value">40%</span>
+            </label>
+
+            <input
+              id="music-volume"
+              type="range"
+              min="0"
+              max="100"
+              step="1"
+              value="40"
+            />
+
+            <div class="sensitivity-labels">
+              <span>0%</span>
+              <span>50%</span>
+              <span>100%</span>
+            </div>
+          </div>
         </div>
 
         <button id="restart-button">Reiniciar</button>
@@ -115,6 +137,7 @@
           </div>
         </div>
       </div>
+
     </div>
     <div id="health-bar" class="hidden"><div id="health-fill"></div></div>
     <div id="stamina-bar" class="hidden"><div id="stamina-fill"></div></div>
