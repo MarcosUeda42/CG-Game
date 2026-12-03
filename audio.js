@@ -81,11 +81,18 @@ export default class GerenciadorAudio {
 
     this.musicGain.gain.cancelScheduledValues(agora);
 
-    this.musicGain.gain.setTargetAtTime(
-      this.calcularGanhoMusica(),
-      agora,
-      0.02,
-    );
+    if (this.volumeMusica === 0) {
+      this.musicGain.gain.setValueAtTime(
+        0,
+        agora,
+      );
+    } else {
+      this.musicGain.gain.setTargetAtTime(
+        this.calcularGanhoMusica(),
+        agora,
+        0.02,
+      );
+    }
   }
 
   prepararMusicas() {
@@ -446,11 +453,18 @@ export default class GerenciadorAudio {
 
     this.masterGain.gain.cancelScheduledValues(agora);
 
-    this.masterGain.gain.setTargetAtTime(
-      this.calcularGanho(),
-      agora,
-      0.02,
-    );
+    if (this.volumeGeral === 0) {
+      this.masterGain.gain.setValueAtTime(
+        0,
+        agora,
+      );
+    } else {
+      this.masterGain.gain.setTargetAtTime(
+        this.calcularGanho(),
+        agora,
+        0.02,
+      );
+    }
   }
 
   async desbloquear() {

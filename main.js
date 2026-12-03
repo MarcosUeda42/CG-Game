@@ -665,7 +665,7 @@ class Jogo {
     this.gameOver = true;
     this.audio.pararGrupo("jogo");
     this.audio.pararGrupo("aviso");
-    this.audio.pararMusica();
+    this.audio.definirMusica("gameOver");
     this.definirDebugMode(false);
     this.controles.liberarMouse();
 
@@ -972,116 +972,6 @@ class Jogo {
     const resumeButton = document.getElementById("resume-button");
     const quitButton = document.getElementById("quit-button");
 
-    const antialiasButton =
-      document.getElementById("antialias-button");
-
-    const sensitivitySlider =
-      document.getElementById("mouse-sensitivity");
-
-    const sensitivityValue =
-      document.getElementById("mouse-sensitivity-value");
-
-    const volumeSlider = document.getElementById("audio-volume");
-    const volumeValue = document.getElementById("audio-volume-value");
-
-    const musicaSlider =
-      document.getElementById("music-volume");
-
-    const musicaValue =
-      document.getElementById("music-volume-value");
-
-    const atualizarBotaoAntialias = () => {
-      const ativo = this.renderer.antialias;
-
-      antialiasButton.textContent =
-        `Antialiasing: ${ativo ? "Ativado" : "Desativado"}`;
-
-      antialiasButton.setAttribute(
-        "aria-pressed",
-        String(ativo),
-      );
-    };
-
-    atualizarBotaoAntialias();
-
-    sensitivitySlider.value = this.sensibilidadePercentual;
-
-    sensitivityValue.textContent =
-      `${this.sensibilidadePercentual}%`;
-
-    volumeSlider.value = this.audio.volumeGeral;
-    volumeValue.textContent = `${this.audio.volumeGeral}%`;
-
-    musicaSlider.value = this.audio.volumeMusica;
-
-    musicaValue.textContent =
-      `${this.audio.volumeMusica}%`;
-
-    this.ouvir(antialiasButton, "click", () => {
-      if (!this.pausado || this.gameOver) return;
-
-      const ativo = !this.renderer.antialias;
-
-      try {
-        const novoCanvas = this.renderer.alterarAntialias(
-          ativo,
-          this.scene,
-          this.camera.camera,
-        );
-
-        this.controles.definirCanvas(novoCanvas);
-
-        salvarPreferencia(
-          "cg-game.antialias",
-          this.renderer.antialias,
-        );
-      } catch (erro) {
-        console.warn(
-          "Não foi possível alterar o antialiasing:",
-          erro,
-        );
-      }
-
-      atualizarBotaoAntialias();
-    });
-
-    this.ouvir(sensitivitySlider, "input", () => {
-      this.sensibilidadePercentual =
-        Number(sensitivitySlider.value);
-
-      this.camera.sensibilidadeMouse =
-        CAMERA_CONFIG.sensibilidadeMouse *
-        (this.sensibilidadePercentual / 100);
-
-      sensitivityValue.textContent =
-        `${this.sensibilidadePercentual}%`;
-
-      salvarPreferencia(
-        "cg-game.sensibilidadeMouse",
-        this.sensibilidadePercentual,
-      );
-    });
-
-    this.ouvir(volumeSlider, "input", () => {
-      const volume = Number(volumeSlider.value);
-      this.audio.definirVolume(volume);
-      volumeValue.textContent = `${volume}%`;
-      salvarPreferencia("cg-game.volume", volume);
-    });
-
-    this.ouvir(musicaSlider, "input", () => {
-      const volume = Number(musicaSlider.value);
-
-      this.audio.definirVolumeMusica(volume);
-
-      musicaValue.textContent = `${volume}%`;
-
-      salvarPreferencia(
-        "cg-game.volumeMusica",
-        volume,
-      );
-    });
-
     const pausar = () => {
       if (this.gameOver || this.pausado) return;
 
@@ -1304,6 +1194,56 @@ class Jogo {
 }
 
 window.addEventListener("DOMContentLoaded", () => {
+  const menuBackground =
+    document.getElementById("menu-background");
+
+  const menuVideo =
+    document.getElementById("menu-background-video");
+
+  menuVideo.muted = true;
+  menuVideo.defaultMuted = true;
+
+  function reproduzirVideoMenu() {
+    if (
+      menuBackground.classList.contains("hidden")
+    ) {
+      return;
+    }
+
+    if (!menuVideo.paused) return;
+
+    const reproducao = menuVideo.play();
+
+    if (reproducao) {
+      reproducao.catch((erro) => {
+        if (erro.name !== "AbortError") {
+          console.warn(
+            "Não foi possível reproduzir o vídeo do menu:",
+            erro,
+          );
+        }
+      });
+    }
+  }
+
+  function ocultarVideoMenu() {
+    menuVideo.pause();
+
+    menuBackground.classList.add("hidden");
+  }
+
+  reproduzirVideoMenu();
+
+  document.addEventListener(
+    "pointerdown",
+    (evento) => {
+      if (evento.isTrusted) {
+        reproduzirVideoMenu();
+      }
+    },
+    true,
+  );
+
   const volumeSalvo = Number(
     lerPreferencia(
       "cg-game.volume",
@@ -1434,6 +1374,374 @@ window.addEventListener("DOMContentLoaded", () => {
   let iniciandoJogo = false;
   let jogoAtual = null;
 
+  const settingsButton =
+    document.getElementById("settings-button");
+
+  const settingsScreen =
+    document.getElementById("settings-screen");
+
+  const settingsBackButton =
+    document.getElementById("settings-back-button");
+
+  const settingsSlot =
+    document.getElementById("settings-slot");
+
+  const sharedSettings =
+    document.getElementById("shared-settings");
+
+  const pauseContent =
+    document.querySelector("#pause-menu .pause-content");
+
+  const restartButton =
+    document.getElementById("restart-button");
+
+  const antialiasButton =
+    document.getElementById("antialias-button");
+
+  const sensitivitySlider =
+    document.getElementById("mouse-sensitivity");
+
+  const sensitivityValue =
+    document.getElementById("mouse-sensitivity-value");
+
+  const volumeSlider =
+    document.getElementById("audio-volume");
+
+  const volumeValue =
+    document.getElementById("audio-volume-value");
+
+  const audioMuteButton =
+    document.getElementById("audio-mute-button");
+
+  const musicaSlider =
+    document.getElementById("music-volume");
+
+  const musicaValue =
+    document.getElementById("music-volume-value");
+
+  const musicMuteButton =
+    document.getElementById("music-mute-button");
+
+  let antialias =
+    lerPreferencia(
+      "cg-game.antialias",
+      "true",
+    ) !== "false";
+
+  const sensibilidadeSalva = Number(
+    lerPreferencia(
+      "cg-game.sensibilidadeMouse",
+      "100",
+    ),
+  );
+
+  let sensibilidadePercentual =
+    Number.isFinite(sensibilidadeSalva)
+      ? THREE.MathUtils.clamp(
+          sensibilidadeSalva,
+          50,
+          150,
+        )
+      : 100;
+
+  function lerUltimoVolume(chave, padrao) {
+    const valor = Number(
+      lerPreferencia(chave, String(padrao)),
+    );
+
+    if (!Number.isFinite(valor) || valor <= 0) {
+      return padrao;
+    }
+
+    return Math.min(100, valor);
+  }
+
+  const controlesVolume = [
+    {
+      slider: volumeSlider,
+      valor: volumeValue,
+      botao: audioMuteButton,
+
+      descricao: "efeitos",
+
+      chave: "cg-game.volume",
+      chaveUltimo: "cg-game.ultimoVolumeSFX",
+
+      ultimoVolume:
+        audio.volumeGeral > 0
+          ? audio.volumeGeral
+          : lerUltimoVolume(
+              "cg-game.ultimoVolumeSFX",
+              AUDIO_CONFIG.volumePadrao,
+            ),
+
+      obterVolume: () => audio.volumeGeral,
+
+      definirVolume: (volume) =>
+        audio.definirVolume(volume),
+    },
+
+    {
+      slider: musicaSlider,
+      valor: musicaValue,
+      botao: musicMuteButton,
+
+      descricao: "música",
+
+      chave: "cg-game.volumeMusica",
+      chaveUltimo: "cg-game.ultimoVolumeMusica",
+
+      ultimoVolume:
+        audio.volumeMusica > 0
+          ? audio.volumeMusica
+          : lerUltimoVolume(
+              "cg-game.ultimoVolumeMusica",
+              MUSIC_CONFIG.volumePadrao,
+            ),
+
+      obterVolume: () => audio.volumeMusica,
+
+      definirVolume: (volume) =>
+        audio.definirVolumeMusica(volume),
+    },
+  ];
+
+  function atualizarControleVolume(controle) {
+    const volume = controle.obterVolume();
+    const mutado = volume === 0;
+
+    controle.slider.value = volume;
+
+    controle.valor.textContent =
+      `${volume}%`;
+
+    controle.botao.textContent =
+      mutado ? "🔇" : "🔊";
+
+    controle.botao.classList.toggle(
+      "muted",
+      mutado,
+    );
+
+    controle.botao.setAttribute(
+      "aria-pressed",
+      String(mutado),
+    );
+
+    const descricao = mutado
+      ? `Reativar ${controle.descricao}`
+      : `Silenciar ${controle.descricao}`;
+
+    controle.botao.title = descricao;
+
+    controle.botao.setAttribute(
+      "aria-label",
+      descricao,
+    );
+  }
+
+  function aplicarVolume(controle, volume) {
+    const anterior = controle.obterVolume();
+
+    controle.definirVolume(volume);
+
+    const aplicado = controle.obterVolume();
+
+    if (aplicado > 0) {
+      controle.ultimoVolume = aplicado;
+    } else if (anterior > 0) {
+      controle.ultimoVolume = anterior;
+    }
+
+    salvarPreferencia(
+      controle.chave,
+      aplicado,
+    );
+
+    salvarPreferencia(
+      controle.chaveUltimo,
+      controle.ultimoVolume,
+    );
+
+    atualizarControleVolume(controle);
+  }
+
+  for (const controle of controlesVolume) {
+    controle.slider.addEventListener(
+      "input",
+      () => {
+        aplicarVolume(
+          controle,
+          Number(controle.slider.value),
+        );
+      },
+    );
+
+    controle.botao.addEventListener(
+      "click",
+      () => {
+        const volume = controle.obterVolume();
+
+        aplicarVolume(
+          controle,
+          volume > 0
+            ? 0
+            : controle.ultimoVolume,
+        );
+      },
+    );
+  }
+
+  function atualizarAntialias() {
+    antialiasButton.textContent =
+      `Antialiasing: ${
+        antialias ? "Ativado" : "Desativado"
+      }`;
+
+    antialiasButton.setAttribute(
+      "aria-pressed",
+      String(antialias),
+    );
+  }
+
+  function atualizarSensibilidade() {
+    sensitivitySlider.value =
+      sensibilidadePercentual;
+
+    sensitivityValue.textContent =
+      `${sensibilidadePercentual}%`;
+  }
+
+  function atualizarConfiguracoes() {
+    atualizarAntialias();
+    atualizarSensibilidade();
+
+    for (const controle of controlesVolume) {
+      atualizarControleVolume(controle);
+    }
+  }
+
+  antialiasButton.addEventListener(
+    "click",
+    () => {
+      const novoEstado = !antialias;
+
+      if (jogoAtual) {
+        if (
+          !jogoAtual.pausado ||
+          jogoAtual.gameOver ||
+          jogoAtual.encerrado
+        ) {
+          return;
+        }
+
+        try {
+          const novoCanvas =
+            jogoAtual.renderer.alterarAntialias(
+              novoEstado,
+              jogoAtual.scene,
+              jogoAtual.camera.camera,
+            );
+
+          jogoAtual.controles.definirCanvas(
+            novoCanvas,
+          );
+
+          antialias =
+            jogoAtual.renderer.antialias;
+        } catch (erro) {
+          console.warn(
+            "Não foi possível alterar o antialiasing:",
+            erro,
+          );
+
+          antialias =
+            jogoAtual.renderer.antialias;
+        }
+      } else {
+        antialias = novoEstado;
+      }
+
+      salvarPreferencia(
+        "cg-game.antialias",
+        antialias,
+      );
+
+      atualizarAntialias();
+    },
+  );
+
+  sensitivitySlider.addEventListener(
+    "input",
+    () => {
+      sensibilidadePercentual =
+        Number(sensitivitySlider.value);
+
+      if (jogoAtual && !jogoAtual.encerrado) {
+        jogoAtual.sensibilidadePercentual =
+          sensibilidadePercentual;
+
+        jogoAtual.camera.sensibilidadeMouse =
+          CAMERA_CONFIG.sensibilidadeMouse *
+          (sensibilidadePercentual / 100);
+      }
+
+      salvarPreferencia(
+        "cg-game.sensibilidadeMouse",
+        sensibilidadePercentual,
+      );
+
+      atualizarSensibilidade();
+    },
+  );
+
+  function devolverPainelParaPausa() {
+    pauseContent.insertBefore(
+      sharedSettings,
+      restartButton,
+    );
+  }
+
+  function abrirConfiguracoes() {
+    if (jogoAtual || iniciandoJogo) return;
+
+    settingsSlot.appendChild(
+      sharedSettings,
+    );
+
+    atualizarConfiguracoes();
+
+    titleScreen.classList.add("hidden");
+
+    settingsScreen.classList.remove(
+      "hidden",
+    );
+  }
+
+  function fecharConfiguracoes() {
+    settingsScreen.classList.add(
+      "hidden",
+    );
+
+    devolverPainelParaPausa();
+
+    titleScreen.classList.remove(
+      "hidden",
+    );
+  }
+
+  settingsButton.addEventListener(
+    "click",
+    abrirConfiguracoes,
+  );
+
+  settingsBackButton.addEventListener(
+    "click",
+    fecharConfiguracoes,
+  );
+
+  atualizarConfiguracoes();
+
   const reiniciarJogo = (evento) => {
     if (iniciandoJogo || !jogoAtual) return;
 
@@ -1446,6 +1754,12 @@ window.addEventListener("DOMContentLoaded", () => {
   const iniciarJogo = async (evento) => {
     if (iniciandoJogo) return;
     iniciandoJogo = true;
+
+    ocultarVideoMenu();
+
+    settingsScreen.classList.add("hidden");
+
+    devolverPainelParaPausa();
 
     document.getElementById("pause-menu")
       .classList.add("hidden");

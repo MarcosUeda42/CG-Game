@@ -6,10 +6,27 @@
     <title>Jogo</title>
   </head>
   <body>
+    <div id="menu-background" aria-hidden="true">
+      <video
+        id="menu-background-video"
+        autoplay
+        muted
+        loop
+        playsinline
+        preload="auto"
+        tabindex="-1"
+      >
+        <source
+          src="./texturas/menuvideo.mp4"
+          type="video/mp4"
+        />
+      </video>
+    </div>
     <div id="title-screen">
       <h1>Título</h1>
       <button id="start-button">Jogar</button>
       <button id="history-button">Pontuações</button>
+      <button id="settings-button">Configurações</button>
       <div class="instrucao-box">
         <h2>Objetivo</h2>
         <p>Derrotar inimigos e sobreviver!</p>
@@ -32,6 +49,17 @@
         <button id="history-back-button">Voltar</button>
       </div>
     </div>
+    <div id="settings-screen" class="hidden">
+      <div class="pause-content settings-content">
+        <h2>Configurações</h2>
+
+        <div id="settings-slot"></div>
+
+        <button id="settings-back-button">
+          Voltar
+        </button>
+      </div>
+    </div>
     <div id="loading-screen" class="hidden">
       <h1 id="loading-title">Carregando</h1>
       <p id="loading-status">Preparando a arena...</p>
@@ -47,7 +75,7 @@
         <h2>Jogo Pausado</h2>
         <button id="resume-button">Continuar</button>
 
-        <div class="pause-settings">
+        <div class="pause-settings" id="shared-settings">
           <h3>Configurações</h3>
 
           <button id="antialias-button" aria-pressed="true">
@@ -79,50 +107,76 @@
           <div class="sensitivity-control">
             <label for="audio-volume">
               Volume dos efeitos:
-              <span id="audio-volume-value">100%</span>
+              <span id="audio-volume-value">60%</span>
             </label>
 
-            <input
-              id="audio-volume"
-              type="range"
-              min="0"
-              max="100"
-              step="1"
-              value="100"
-            />
+            <div class="volume-row">
+              <div class="volume-track">
+                <input
+                  id="audio-volume"
+                  type="range"
+                  min="0"
+                  max="100"
+                  step="1"
+                  value="60"
+                />
 
-            <div class="sensitivity-labels">
-              <span>0%</span>
-              <span>50%</span>
-              <span>100%</span>
+                <div class="sensitivity-labels">
+                  <span>0%</span>
+                  <span>50%</span>
+                  <span>100%</span>
+                </div>
+              </div>
+
+              <button
+                id="audio-mute-button"
+                class="volume-mute"
+                type="button"
+                aria-label="Silenciar efeitos"
+                aria-pressed="false"
+                title="Silenciar efeitos"
+              >🔊</button>
             </div>
           </div>
 
           <div class="sensitivity-control">
             <label for="music-volume">
               Volume da música:
-              <span id="music-volume-value">40%</span>
+              <span id="music-volume-value">30%</span>
             </label>
 
-            <input
-              id="music-volume"
-              type="range"
-              min="0"
-              max="100"
-              step="1"
-              value="40"
-            />
+            <div class="volume-row">
+              <div class="volume-track">
+                <input
+                  id="music-volume"
+                  type="range"
+                  min="0"
+                  max="100"
+                  step="1"
+                  value="30"
+                />
 
-            <div class="sensitivity-labels">
-              <span>0%</span>
-              <span>50%</span>
-              <span>100%</span>
+                <div class="sensitivity-labels">
+                  <span>0%</span>
+                  <span>50%</span>
+                  <span>100%</span>
+                </div>
+              </div>
+
+              <button
+                id="music-mute-button"
+                class="volume-mute"
+                type="button"
+                aria-label="Silenciar música"
+                aria-pressed="false"
+                title="Silenciar música"
+              >🔊</button>
             </div>
           </div>
         </div>
 
         <button id="restart-button">Reiniciar</button>
-        <button id="quit-button">Voltar ao Título</button>
+        <button id="quit-button">Voltar ao Menu</button>
       </div>
     </div>
     <div id="game-over">

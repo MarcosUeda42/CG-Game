@@ -252,7 +252,7 @@ export const CAMERA_CONFIG = {
 };
 
 export const AUDIO_CONFIG = {
-  volumePadrao: 100,
+  volumePadrao: 60,
   expoenteVolume: 2,
   maxSonsSimultaneos: 32,
 
@@ -329,7 +329,7 @@ export const AUDIO_CONFIG = {
 };
 
 export const MUSIC_CONFIG = {
-  volumePadrao: 40,
+  volumePadrao: 30,
   expoenteVolume: 2,
   duracaoFade: 0.6,
 
@@ -344,6 +344,10 @@ export const MUSIC_CONFIG = {
     },
     finalRound: {
       arquivo: "music-finalround.ogg",
+      volume: 1.0,
+    },
+    gameOver: {
+      arquivo: "music-gameover.ogg",
       volume: 1.0,
     },
   },
