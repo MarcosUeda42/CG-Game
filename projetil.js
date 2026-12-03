@@ -19,9 +19,11 @@ export default class Projetil {
     dirDisparo,
     velocidade = MAGE_CONFIG.projetil.velocidade,
     alcanceMaxTempo = MAGE_CONFIG.projetil.tempoVida,
+    dano = MAGE_CONFIG.projetil.dano,
   ) {
     this.scene = scene;
     this.velocidade = velocidade;
+    this.dano = dano;
     this.tempoVida = alcanceMaxTempo;
     this.tempoDecorrido = 0;
     this.ativo = true;

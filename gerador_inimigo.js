@@ -200,6 +200,48 @@ export default class GeradorInimigo {
 
     console.log(`Limite de inimigos aumentado para ${this.limiteTotalAtual}`);
   }
+  getNivelDificuldadeFinal() {
+    if (this.roundAtual < this.roundFinal) {
+      return 0;
+    }
+
+    const intervalo =
+      SPAWN_CONFIG.dificuldadeFinal.intervaloAumento;
+
+    if (!Number.isFinite(intervalo) || intervalo <= 0) {
+      return 0;
+    }
+
+    return Math.max(
+      0,
+      Math.floor(this.tempoRoundAtual / intervalo),
+    );
+  }
+  getAtributosInimigo(tipo) {
+    const nivel = this.getNivelDificuldadeFinal();
+    const cfg = SPAWN_CONFIG.dificuldadeFinal;
+
+    const multiplicadorVida =
+      1 + nivel * cfg.incrementoVida;
+
+    const multiplicadorDano =
+      1 + nivel * cfg.incrementoDano;
+
+    const vidaBase =
+      tipo === "tank"
+        ? TANK_CONFIG.healthMax
+        : MAGE_CONFIG.healthMax;
+
+    const danoBase =
+      tipo === "tank"
+        ? TANK_CONFIG.ataque.dano
+        : MAGE_CONFIG.projetil.dano;
+
+    return {
+      vidaMaxima: Math.round(vidaBase * multiplicadorVida),
+      dano: Math.round(danoBase * multiplicadorDano),
+    };
+  }
   contarInimigosPorTipo(tipo) {
     let total = 0;
 
@@ -342,6 +384,8 @@ export default class GeradorInimigo {
 
     if (!posicao) return false;
 
+    const atributos = this.getAtributosInimigo("mago");
+
     const inicioConstrucao = performance.now();
     const novoInimigo = new Inimigo(
       "./inimigo/model.glb",
@@ -353,6 +397,7 @@ export default class GeradorInimigo {
       MAGE_CONFIG.recompensa,
       this.aoInimigoMorrer,
       this.particulas,
+      atributos,
     );
 
     this.aoMedirSpawn?.(
@@ -385,10 +430,12 @@ export default class GeradorInimigo {
 
     if (!posicao) return false;
 
+    const atributos = this.getAtributosInimigo("tank");
+
     const tank = this.poolTanks.pop();
     const inicioAtivacao = performance.now();
 
-    tank.ativar(posicao.x, 0, posicao.z);
+    tank.ativar(posicao.x, 0, posicao.z, atributos);
     this.inimigos.push(tank);
 
     this.aoMedirSpawn?.(

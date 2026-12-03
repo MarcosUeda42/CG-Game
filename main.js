@@ -15,7 +15,6 @@ import { StrengthPowerUp, HealthPowerUp } from "./powerup.js";
 import {
   AUDIO_CONFIG,
   MUSIC_CONFIG,
-  MAGE_CONFIG,
   POWERUP_CONFIG,
   SCENE_CONFIG,
   CAMERA_CONFIG,
@@ -578,10 +577,27 @@ class Jogo {
 
     const textoRound = round >= roundFinal ? "FINAL" : round;
 
+    const nivelDificuldade =
+      this.geradorInimigo.getNivelDificuldadeFinal();
+
+    const atributosMago =
+      this.geradorInimigo.getAtributosInimigo("mago");
+
+    const atributosOrc =
+      this.geradorInimigo.getAtributosInimigo("tank");
+
+    const textoDificuldade =
+      round >= roundFinal
+        ? `Escala FINAL: ${nivelDificuldade}<br>` +
+          `Mago (spawn): ${atributosMago.vidaMaxima} HP / ${atributosMago.dano} DMG<br>` +
+          `Orc (spawn): ${atributosOrc.vidaMaxima} HP / ${atributosOrc.dano} DMG<br>`
+        : "";
+
     this.debugEstadoJogo.innerHTML =
       `Round: ${textoRound}<br>` +
       `Tempo de Jogo: ${this.formatarTempo(tempoJogo)}<br>` +
       `Tempo do Round: ${this.formatarTempo(tempoRound)}<br>` +
+      textoDificuldade +
       `Total Inimigos: ${limite}<br>` +
       `Qtd de Magos: ${magos}<br>` +
       `Qtd de Orcs: ${tanks}<br>` +
@@ -1166,9 +1182,7 @@ class Jogo {
       if (p.hitbox.intersectsBox(this.personagem.hitbox)) {
         this.tocarEfeito("fireballHit");
 
-        this.personagem.dano(
-          MAGE_CONFIG.projetil.dano,
-        );
+        this.personagem.dano(p.dano);
 
         p.destruir();
         this.projeteis.splice(i, 1);

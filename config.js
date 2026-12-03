@@ -214,6 +214,12 @@ export const SPAWN_CONFIG = {
     incremento: 1,
   },
 
+  dificuldadeFinal: {
+    intervaloAumento: 30,
+    incrementoVida: 0.20,
+    incrementoDano: 0.10,
+  },
+
   mago: {
     intervaloInicial: 8,
     reducaoPorRound: 0.5,

@@ -35,6 +35,7 @@ export default class Inimigo {
     valorPontos = MAGE_CONFIG.recompensa,
     aoMorrer = null,
     particulas = null,
+    atributos = {},
   ) {
     this.tipo = "mago";
     this.aoMedirSpawn = null;
@@ -72,8 +73,13 @@ export default class Inimigo {
 
     this.actions = {};
 
-    this.health = MAGE_CONFIG.healthMax;
-    this.healthMax = MAGE_CONFIG.healthMax;
+    this.healthMax =
+      atributos.vidaMaxima ?? MAGE_CONFIG.healthMax;
+
+    this.health = this.healthMax;
+
+    this.danoProjetil =
+      atributos.dano ?? MAGE_CONFIG.projetil.dano;
     this.removido = false;
 
     this.valorPontos = valorPontos;
@@ -494,7 +500,16 @@ export default class Inimigo {
       direcao.applyAxisAngle(this._tmpAxisY, anguloDesvio).normalize();
 
       this.particulas?.explosao(origem, 25, 2.5, 0.5);
-      listaProjeteis.push(new Projetil(this.scene, origem, direcao));
+      listaProjeteis.push(
+        new Projetil(
+          this.scene,
+          origem,
+          direcao,
+          MAGE_CONFIG.projetil.velocidade,
+          MAGE_CONFIG.projetil.tempoVida,
+          this.danoProjetil,
+        ),
+      );
     }, ATRASO_MS);
   }
   getPosition() {
